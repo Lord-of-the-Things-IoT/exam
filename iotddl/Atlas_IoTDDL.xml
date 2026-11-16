@@ -1,0 +1,776 @@
+<Atlas_IoTDDL>
+	<Atlas_Thing>
+		<Descriptive_Metadata>
+			<Thing_ATID>RPi_LOTT</Thing_ATID>
+			<Thing_Name>SunSat</Thing_Name>
+			<Thing_Owner>LOTT_group</Thing_Owner>
+			<Thing_Vendor></Thing_Vendor>
+			<Thing_Model></Thing_Model>
+			<Thing_ReleaseDate>11/2026</Thing_ReleaseDate>
+			<Thing_Type>Thing of Things</Thing_Type>
+			<Thing_OperatingSystem>Raspbian</Thing_OperatingSystem>
+			<Thing_ShortDescription>SunSat is a small satellite model built on a Raspberry Pi by group Lord of the Things (LOTT). A solar panel mounted on an SG90 servo follows the brightest light source, using two LDRs on its edges to tell where the light is and the panel voltage to tell how much light it gets. A thermistor on the back of the panel measures its temperature and a CPU cooler fan cools it down when it gets too hot. An RGB LED shows the mission mode (NORMAL green, ECLIPSE red, PARKED or COOLING blue) and a passive buzzer sounds the eclipse alarm. The four analog readings go through an MCP3008 ADC on SPI0. The thing keeps no logic and no mode: it only offers its sensors and actuators as Atlas services, which the Edge composes into applications through order and condition relationships.</Thing_ShortDescription>
+			<LongDescription></LongDescription>
+			<Thing_SSID>Smart-trix</Thing_SSID>
+			<Space_Coordinates></Space_Coordinates>
+			<Space_Name></Space_Name>
+			<Space_Description></Space_Description>
+			<Space_Constraints>
+				<Temperature>
+					<Lower_Bound></Lower_Bound>
+					<Upper_Bound></Upper_Bound>
+				</Temperature>
+				<Humidity>
+					<Lower_Bound></Lower_Bound>
+					<Upper_Bound></Upper_Bound>
+				</Humidity>
+				<Voltage>
+					<Lower_Bound></Lower_Bound>
+					<Upper_Bound></Upper_Bound>
+				</Voltage>
+				<Radio_Interference_Radius></Radio_Interference_Radius>
+				<Safe_Temperature_Radius></Safe_Temperature_Radius>
+			</Space_Constraints>
+		</Descriptive_Metadata>
+		<Administrative_Metadata>
+			<Network_Manager>
+				<Module>WiFi</Module>
+				<Type>Built-In</Type>
+				<Network_Name>GL-SFT1200-f27</Network_Name>
+				<Network_Passcode>LordOfTheThings</Network_Passcode>
+				<MulticastGroup>
+					<IP>232.1.1.1</IP>
+					<Port>1235</Port>
+				</MulticastGroup>
+				<Communication_Protocol>Sockets</Communication_Protocol>
+				<InterOperableCommunication>
+					<Broker>
+						<Vendor>HiveMQ</Vendor>
+						<Dashboard>http://www.mqtt-dashboard.com/</Dashboard>
+						<IP>broker.hivemq.com</IP>
+						<Port>1883</Port>
+					</Broker>
+					<Topic>
+						<Root>/Atlas</Root>
+						<Network_MQTTClient>/Network/MQTT_Client</Network_MQTTClient>
+						<Network_PrivateBroker>/Network/Private_Broker</Network_PrivateBroker>
+						<Multicast_ThingIdentity>/Multicast/Tweet_ThingIdentity</Multicast_ThingIdentity>
+						<Multicast_EntityIdentity>/Multicast/Tweet_EntityIdentity</Multicast_EntityIdentity>
+						<Multicast_API>/Multicast/API</Multicast_API>
+						<Unicast>/Unicast/Interaction</Unicast>
+					</Topic>
+				</InterOperableCommunication>
+				<OMA_DM>
+					<AccessName>Eclipse Leshan</AccessName>
+					<IP>coap://leshan.eclipseprojects.io</IP>
+					<Port>5683</Port>
+				</OMA_DM>
+			</Network_Manager>
+			<Memory_Manager>
+				<Store_Format></Store_Format>
+				<MemoryUnit_Application></MemoryUnit_Application>
+				<MemoryUnit_Knowledge></MemoryUnit_Knowledge>
+			</Memory_Manager>
+		</Administrative_Metadata>
+		<Thing_Attachment>
+
+		</Thing_Attachment>
+		<Structural_Metadata>
+			<Number_Hardware>7</Number_Hardware>
+			<Number_Software>0</Number_Software>
+			<Number_Hybrid>0</Number_Hybrid>
+			<Number_Entities>7</Number_Entities>
+		</Structural_Metadata>
+	</Atlas_Thing>
+	<Atlas_Entities>
+		<Entity_1>
+			<Descriptive_Metadata>
+				<ID>PS01</ID>
+				<Name>Panel_Servo</Name>
+				<Owner>LOTT_group</Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Connected</Type>
+				<Description>SG90 servo that rotates the panel from 0 to 180 degrees, driven by hardware PWM on GPIO18.</Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Set_Panel_Angle</Name>
+					<AppCategory>Automation</AppCategory>
+					<Type>Action</Type>
+					<Keywords></Keywords>
+					<Description>Moves the panel to Angle_deg degrees (0 to 180).</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+char path[] = {'/','t','m','p','/','s','u','n','s','a','t','_','a','n','g','l','e',0};
+char rm[] = {'r',0};
+char wm[] = {'w',0};
+int target = Angle_deg;
+if(target < 0) target = 0;
+if(target > 180) target = 180;
+int a = 90;
+FILE *f = fopen(path, rm);
+if(f){ fread(&a, sizeof(int), 1, f); fclose(f); }
+wiringPiSetupGpio();
+pinMode(18, PWM_OUTPUT);
+pwmSetMode(PWM_MODE_MS);
+pwmSetClock(192);
+pwmSetRange(2000);
+pwmWrite(18, 50 + a * 200 / 180);
+while(a != target){
+if(target > a) a++;
+else a--;
+pwmWrite(18, 50 + a * 200 / 180);
+delay(8);
+}
+f = fopen(path, wm);
+if(f){ fwrite(&a, sizeof(int), 1, f); fclose(f); }
+]]></Service_Formula>
+					<Service_NumberInputs>1</Service_NumberInputs>
+					<Service_InputTypes>int</Service_InputTypes>
+					<Service_InputDescriptions>"Angle_deg"</Service_InputDescriptions>
+					<Library_Number>2</Library_Number>
+					<Libraries>wiringPi.h,stdio.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_1>
+				<Service_2>
+					<Name>Nudge_Panel</Name>
+					<AppCategory>Automation</AppCategory>
+					<Type>Action</Type>
+					<Keywords></Keywords>
+					<Description>Turns the panel by Step_deg degrees (negative turns the other way), clamped to 0 to 180, and returns the new angle.</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription>value</OutputDescription>
+					<OutputType>int</OutputType>
+					<Service_Formula><![CDATA[
+char path[] = {'/','t','m','p','/','s','u','n','s','a','t','_','a','n','g','l','e',0};
+char rm[] = {'r',0};
+char wm[] = {'w',0};
+int a = 90;
+FILE *f = fopen(path, rm);
+if(f){ fread(&a, sizeof(int), 1, f); fclose(f); }
+int target = a + Step_deg;
+if(target < 0) target = 0;
+if(target > 180) target = 180;
+wiringPiSetupGpio();
+pinMode(18, PWM_OUTPUT);
+pwmSetMode(PWM_MODE_MS);
+pwmSetClock(192);
+pwmSetRange(2000);
+pwmWrite(18, 50 + a * 200 / 180);
+while(a != target){
+if(target > a) a++;
+else a--;
+pwmWrite(18, 50 + a * 200 / 180);
+delay(8);
+}
+f = fopen(path, wm);
+if(f){ fwrite(&a, sizeof(int), 1, f); fclose(f); }
+value = a;
+]]></Service_Formula>
+					<Service_NumberInputs>1</Service_NumberInputs>
+					<Service_InputTypes>int</Service_InputTypes>
+					<Service_InputDescriptions>"Step_deg"</Service_InputDescriptions>
+					<Library_Number>2</Library_Number>
+					<Libraries>wiringPi.h,stdio.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_2>
+				<Service_3>
+					<Name>Track_Sun</Name>
+					<AppCategory>Automation</AppCategory>
+					<Type>Action</Type>
+					<Keywords></Keywords>
+					<Description>Sweeps the panel from 0 to 180 degrees in 10 degree steps, parks it on the position with the highest panel voltage and returns that angle.</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription>value</OutputDescription>
+					<OutputType>int</OutputType>
+					<Service_Formula><![CDATA[
+char path[] = {'/','t','m','p','/','s','u','n','s','a','t','_','a','n','g','l','e',0};
+char rm[] = {'r',0};
+char wm[] = {'w',0};
+int a = 90;
+FILE *f = fopen(path, rm);
+if(f){ fread(&a, sizeof(int), 1, f); fclose(f); }
+wiringPiSetupGpio();
+pinMode(18, PWM_OUTPUT);
+pwmSetMode(PWM_MODE_MS);
+pwmSetClock(192);
+pwmSetRange(2000);
+pwmWrite(18, 50 + a * 200 / 180);
+int best = 90;
+int maxSun = -1;
+for(int target = 0; target <= 180; target += 10){
+while(a != target){
+if(target > a) a++;
+else a--;
+pwmWrite(18, 50 + a * 200 / 180);
+delay(8);
+}
+delay(100);
+int sun = 0;
+for(int k = 0; k < 8; k++){
+unsigned char b[3] = {1, 8 << 4, 0};
+wiringPiSPIDataRW(0, b, 3);
+sun += ((b[1] & 3) << 8) + b[2];
+}
+if(sun > maxSun){ maxSun = sun; best = target; }
+}
+while(a != best){
+if(best > a) a++;
+else a--;
+pwmWrite(18, 50 + a * 200 / 180);
+delay(8);
+}
+f = fopen(path, wm);
+if(f){ fwrite(&a, sizeof(int), 1, f); fclose(f); }
+value = best;
+]]></Service_Formula>
+					<Service_NumberInputs>0</Service_NumberInputs>
+					<Service_InputTypes></Service_InputTypes>
+					<Service_InputDescriptions></Service_InputDescriptions>
+					<Library_Number>2</Library_Number>
+					<Libraries>wiringPi.h,stdio.h</Libraries>
+					<ADC_Number>1</ADC_Number>
+					<ADC>
+						<ADC_1>
+							<Type>MCP3008</Type>
+							<Channel>0</Channel>
+							<ADC_Output>mcpRead0</ADC_Output>
+						</ADC_1>
+					</ADC>
+				</Service_3>
+				<Number_Services>3</Number_Services>
+			</Services>
+			<UnboundedService>
+				<UB_1>
+					<Name>Show_State</Name>
+					<Description>Status LED service of the same thing (entity Status_LED): shows the mission mode on the RGB LED.</Description>
+					<MatchType>Action</MatchType>
+					<MatchVendor></MatchVendor>
+					<MatchKeywords>led,status,mode</MatchKeywords>
+					<MatchValue>70%</MatchValue>
+				</UB_1>
+				<Number_UnboundedServices>1</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Relationship_1>
+					<Name>Home_Then_Signal</Name>
+					<Establisher>LOTT_group</Establisher>
+					<Description>Show the mission mode on the LED only once the panel has reached its position.</Description>
+					<type>drive</type>
+					<Input1>Set_Panel_Angle</Input1>
+					<Input2>Show_State</Input2>
+				</Relationship_1>
+				<Number_Relationships>1</Number_Relationships>
+			</Relationships>
+		</Entity_1>
+		<Entity_2>
+			<Descriptive_Metadata>
+				<ID>SP01</ID>
+				<Name>Solar_Panel</Name>
+				<Owner>LOTT_group</Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Connected</Type>
+				<Description>Small solar panel taken from a bicycle rear light read on MCP3008 channel 0.</Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Read_Sun</Name>
+					<AppCategory>Environment Monitor</AppCategory>
+					<Type>Report</Type>
+					<Keywords></Keywords>
+					<Description>Returns the panel voltage in mV, averaged over 8 readings.</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription>value</OutputDescription>
+					<OutputType>int</OutputType>
+					<Service_Formula><![CDATA[
+int sum = mcpRead0;
+for(int i = 1; i < 8; i++){
+unsigned char b[3] = {1, 8 << 4, 0};
+wiringPiSPIDataRW(0, b, 3);
+sum += ((b[1] & 3) << 8) + b[2];
+}
+value = (sum / 8) * 3300 / 1023;
+]]></Service_Formula>
+					<Service_NumberInputs>0</Service_NumberInputs>
+					<Service_InputTypes></Service_InputTypes>
+					<Service_InputDescriptions></Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>1</ADC_Number>
+					<ADC>
+						<ADC_1>
+							<Type>MCP3008</Type>
+							<Channel>0</Channel>
+							<ADC_Output>mcpRead0</ADC_Output>
+						</ADC_1>
+					</ADC>
+				</Service_1>
+				<Number_Services>1</Number_Services>
+			</Services>
+			<UnboundedService>
+				<UB_1>
+					<Name>Alarm</Name>
+					<Description>Buzzer service of the same thing (entity Buzzer): sounds the alarm for about 1 second.</Description>
+					<MatchType>Action</MatchType>
+					<MatchVendor></MatchVendor>
+					<MatchKeywords>buzzer,alarm,sound</MatchKeywords>
+					<MatchValue>70%</MatchValue>
+				</UB_1>
+				<UB_2>
+					<Name>Show_State</Name>
+					<Description>Status LED service of the same thing (entity Status_LED): shows the mission mode on the RGB LED.</Description>
+					<MatchType>Action</MatchType>
+					<MatchVendor></MatchVendor>
+					<MatchKeywords>led,status,mode</MatchKeywords>
+					<MatchValue>70%</MatchValue>
+				</UB_2>
+				<Number_UnboundedServices>2</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Relationship_1>
+					<Name>Eclipse_Alarm</Name>
+					<Establisher>LOTT_group</Establisher>
+					<Description>If the panel voltage drops below the eclipse threshold, sound the alarm.</Description>
+					<type>control</type>
+					<Input1>Read_Sun</Input1>
+					<Input2>Alarm</Input2>
+				</Relationship_1>
+				<Relationship_2>
+					<Name>Eclipse_Signal</Name>
+					<Establisher>LOTT_group</Establisher>
+					<Description>If the panel voltage drops below the eclipse threshold, show the ECLIPSE mode (red) on the LED.</Description>
+					<type>control</type>
+					<Input1>Read_Sun</Input1>
+					<Input2>Show_State</Input2>
+				</Relationship_2>
+				<Number_Relationships>2</Number_Relationships>
+			</Relationships>
+		</Entity_2>
+		<Entity_3>
+			<Descriptive_Metadata>
+				<ID>SS01</ID>
+				<Name>Sun_Sensor</Name>
+				<Owner>LOTT_group</Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Connected</Type>
+				<Description>Two photoresistors on the left and right edges of the panel, each in a divider with 10 kOhm, read on MCP3008 channels 2 and 1. Their difference tells on which side the light is.</Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Read_Sun_Offset</Name>
+					<AppCategory>Environment Monitor</AppCategory>
+					<Type>Report</Type>
+					<Keywords></Keywords>
+					<Description>Returns the left LDR minus the right LDR in ADC steps. Positive means the light is on the left, negative on the right.</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription>value</OutputDescription>
+					<OutputType>int</OutputType>
+					<Service_Formula><![CDATA[
+int sum = ldrL - ldrR;
+for(int i = 1; i < 8; i++){
+unsigned char bl[3] = {1, (8 + 2) << 4, 0};
+wiringPiSPIDataRW(0, bl, 3);
+unsigned char br[3] = {1, (8 + 1) << 4, 0};
+wiringPiSPIDataRW(0, br, 3);
+sum += (((bl[1] & 3) << 8) + bl[2]) - (((br[1] & 3) << 8) + br[2]);
+}
+value = sum / 8;
+]]></Service_Formula>
+					<Service_NumberInputs>0</Service_NumberInputs>
+					<Service_InputTypes></Service_InputTypes>
+					<Service_InputDescriptions></Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>2</ADC_Number>
+					<ADC>
+						<ADC_1>
+							<Type>MCP3008</Type>
+							<Channel>2</Channel>
+							<ADC_Output>ldrL</ADC_Output>
+						</ADC_1>
+						<ADC_2>
+							<Type>MCP3008</Type>
+							<Channel>1</Channel>
+							<ADC_Output>ldrR</ADC_Output>
+						</ADC_2>
+					</ADC>
+				</Service_1>
+				<Number_Services>1</Number_Services>
+			</Services>
+			<UnboundedService>
+				<UB_1>
+					<Name>Nudge_Panel</Name>
+					<Description>Panel servo service of the same thing (entity Panel_Servo): turns the panel by a few degrees.</Description>
+					<MatchType>Action</MatchType>
+					<MatchVendor></MatchVendor>
+					<MatchKeywords>servo,panel,rotate</MatchKeywords>
+					<MatchValue>70%</MatchValue>
+				</UB_1>
+				<Number_UnboundedServices>1</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Relationship_1>
+					<Name>Follow_Light</Name>
+					<Establisher>LOTT_group</Establisher>
+					<Description>If the light is on one side of the panel, turn the panel a few degrees towards it.</Description>
+					<type>control</type>
+					<Input1>Read_Sun_Offset</Input1>
+					<Input2>Nudge_Panel</Input2>
+				</Relationship_1>
+				<Number_Relationships>1</Number_Relationships>
+			</Relationships>
+		</Entity_3>
+		<Entity_4>
+			<Descriptive_Metadata>
+				<ID>TH01</ID>
+				<Name>Thermometer</Name>
+				<Owner>LOTT_group</Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Connected</Type>
+				<Description>NTC thermistor (10 kOhm, B 3950) on the back of the solar panel, in a divider with 10 kOhm to 3V3, read on MCP3008 channel 3.</Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Read_Temp</Name>
+					<AppCategory>Environment Monitor</AppCategory>
+					<Type>Report</Type>
+					<Keywords></Keywords>
+					<Description>Returns the panel temperature in degrees C, averaged over 8 readings. Returns -999 if the thermistor is disconnected or shorted.</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription>value</OutputDescription>
+					<OutputType>int</OutputType>
+					<Service_Formula><![CDATA[
+int sum = mcpRead3;
+for(int i = 1; i < 8; i++){
+unsigned char b[3] = {1, 11 << 4, 0};
+wiringPiSPIDataRW(0, b, 3);
+sum += ((b[1] & 3) << 8) + b[2];
+}
+if(sum <= 8 * 2 || sum >= 8 * 1021){
+value = -999;
+} else {
+double v = (sum / 8.0) * 3.3 / 1023.0;
+double r = 10000.0 * v / (3.3 - v);
+double t = 1.0 / (1.0 / 298.15 + log(r / 10000.0) / 3950.0) - 273.15;
+value = (int)(t + 0.5);
+}
+]]></Service_Formula>
+					<Service_NumberInputs>0</Service_NumberInputs>
+					<Service_InputTypes></Service_InputTypes>
+					<Service_InputDescriptions></Service_InputDescriptions>
+					<Library_Number>2</Library_Number>
+					<Libraries>wiringPi.h,math.h</Libraries>
+					<ADC_Number>1</ADC_Number>
+					<ADC>
+						<ADC_1>
+							<Type>MCP3008</Type>
+							<Channel>3</Channel>
+							<ADC_Output>mcpRead3</ADC_Output>
+						</ADC_1>
+					</ADC>
+				</Service_1>
+				<Number_Services>1</Number_Services>
+			</Services>
+			<UnboundedService>
+				<UB_1>
+					<Name>Set_Fan</Name>
+					<Description>Cooling fan service of the same thing (entity Cooling_Fan): turns the fan on or off.</Description>
+					<MatchType>Action</MatchType>
+					<MatchVendor></MatchVendor>
+					<MatchKeywords>fan,cooling</MatchKeywords>
+					<MatchValue>70%</MatchValue>
+				</UB_1>
+				<UB_2>
+					<Name>Show_State</Name>
+					<Description>Status LED service of the same thing (entity Status_LED): shows the mission mode on the RGB LED.</Description>
+					<MatchType>Action</MatchType>
+					<MatchVendor></MatchVendor>
+					<MatchKeywords>led,status,mode</MatchKeywords>
+					<MatchValue>70%</MatchValue>
+				</UB_2>
+				<Number_UnboundedServices>2</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Relationship_1>
+					<Name>Overheat_Cooling</Name>
+					<Establisher>LOTT_group</Establisher>
+					<Description>If the panel temperature is above the threshold, turn the cooling fan on.</Description>
+					<type>control</type>
+					<Input1>Read_Temp</Input1>
+					<Input2>Set_Fan</Input2>
+				</Relationship_1>
+				<Relationship_2>
+					<Name>Overheat_Signal</Name>
+					<Establisher>LOTT_group</Establisher>
+					<Description>If the panel temperature is above the threshold, show the cooling state (blue) on the LED.</Description>
+					<type>control</type>
+					<Input1>Read_Temp</Input1>
+					<Input2>Show_State</Input2>
+				</Relationship_2>
+				<Number_Relationships>2</Number_Relationships>
+			</Relationships>
+		</Entity_4>
+		<Entity_5>
+			<Descriptive_Metadata>
+				<ID>B01</ID>
+				<Name>Buzzer</Name>
+				<Owner>LOTT_group</Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Connected</Type>
+				<Description>Passive buzzer on GPIO19, driven with a 1 kHz software tone.</Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Alarm</Name>
+					<AppCategory>Ambiance</AppCategory>
+					<Type>Action</Type>
+					<Keywords></Keywords>
+					<Description>Sounds the buzzer for about 1 second and returns when the sound ends.</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+wiringPiSetupGpio();
+softToneCreate(19);
+softToneWrite(19, 1000);
+delay(1000);
+softToneWrite(19, 0);
+softToneStop(19);
+]]></Service_Formula>
+					<Service_NumberInputs>0</Service_NumberInputs>
+					<Service_InputTypes></Service_InputTypes>
+					<Service_InputDescriptions></Service_InputDescriptions>
+					<Library_Number>2</Library_Number>
+					<Libraries>wiringPi.h,softTone.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_1>
+				<Number_Services>1</Number_Services>
+			</Services>
+			<UnboundedService>
+				<Number_UnboundedServices>0</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Number_Relationships>0</Number_Relationships>
+			</Relationships>
+		</Entity_5>
+		<Entity_6>
+			<Descriptive_Metadata>
+				<ID>SL01</ID>
+				<Name>Status_LED</Name>
+				<Owner>LOTT_group</Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Connected</Type>
+				<Description>RGB LED on GPIO13 (red), GPIO5 (green) and GPIO6 (blue) that shows the mission mode.</Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Show_State</Name>
+					<AppCategory>Lighting</AppCategory>
+					<Type>Action</Type>
+					<Keywords></Keywords>
+					<Description>Sets the RGB LED to the mission mode: 0 off, 1 NORMAL green, 2 ECLIPSE red, 3 PARKED blue.</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+wiringPiSetupGpio();
+pinMode(13, OUTPUT);
+pinMode(5, OUTPUT);
+pinMode(6, OUTPUT);
+digitalWrite(13, State == 2);
+digitalWrite(5, State == 1);
+digitalWrite(6, State == 3);
+]]></Service_Formula>
+					<Service_NumberInputs>1</Service_NumberInputs>
+					<Service_InputTypes>int</Service_InputTypes>
+					<Service_InputDescriptions>"State"</Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_1>
+				<Number_Services>1</Number_Services>
+			</Services>
+			<UnboundedService>
+				<Number_UnboundedServices>0</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Number_Relationships>0</Number_Relationships>
+			</Relationships>
+		</Entity_6>
+		<Entity_7>
+			<Descriptive_Metadata>
+				<ID>CF01</ID>
+				<Name>Cooling_Fan</Name>
+				<Owner>LOTT_group</Owner>
+				<Vendor></Vendor>
+				<Category>Hardware</Category>
+				<Type>Connected</Type>
+				<Description>90 mm CPU cooler fan blowing on the panel and the thermistor, switched on its GND by an NPN transistor driven by GPIO17.</Description>
+			</Descriptive_Metadata>
+			<Services>
+				<Service_1>
+					<Name>Set_Fan</Name>
+					<AppCategory>Ambiance</AppCategory>
+					<Type>Action</Type>
+					<Keywords></Keywords>
+					<Description>Turns the cooling fan on (On = 1) or off (On = 0).</Description>
+					<Contextual_Constraints>
+						<Time_Window></Time_Window>
+						<Usage_Mode></Usage_Mode>
+						<Concurrent></Concurrent>
+					</Contextual_Constraints>
+					<Temporal_Constraints>
+						<Working>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Working>
+						<Callable>
+							<StartTime>12am</StartTime>
+							<EndTime>11:59pm</EndTime>
+						</Callable>
+					</Temporal_Constraints>
+					<OutputDescription></OutputDescription>
+					<OutputType>void</OutputType>
+					<Service_Formula><![CDATA[
+wiringPiSetupGpio();
+pinMode(17, OUTPUT);
+digitalWrite(17, On != 0);
+]]></Service_Formula>
+					<Service_NumberInputs>1</Service_NumberInputs>
+					<Service_InputTypes>int</Service_InputTypes>
+					<Service_InputDescriptions>"On"</Service_InputDescriptions>
+					<Library_Number>1</Library_Number>
+					<Libraries>wiringPi.h</Libraries>
+					<ADC_Number>0</ADC_Number>
+				</Service_1>
+				<Number_Services>1</Number_Services>
+			</Services>
+			<UnboundedService>
+				<Number_UnboundedServices>0</Number_UnboundedServices>
+			</UnboundedService>
+			<Relationships>
+				<Number_Relationships>0</Number_Relationships>
+			</Relationships>
+		</Entity_7>
+	</Atlas_Entities>
+</Atlas_IoTDDL>

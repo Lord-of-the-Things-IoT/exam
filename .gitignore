@@ -1,0 +1,3 @@
+__pycache__/
+# local settings of the IDE (addresses set by hand, working directory)
+ide/ide_settings.json

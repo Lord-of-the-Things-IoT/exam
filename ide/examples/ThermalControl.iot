@@ -1,0 +1,116 @@
+{
+  "format": "atlas-iot-app",
+  "version": 1,
+  "space": "Smart-trix",
+  "finalized": true,
+  "name": "ThermalControl",
+  "description": "Turns the cooling fan on (blue LED) while the panel is above 28 C, off (green LED) below. Loops until stopped.",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "x": 48,
+      "y": 0
+    },
+    {
+      "id": "c1",
+      "type": "condition",
+      "expr": "Read_Temp() > 28",
+      "x": 0,
+      "y": 104
+    },
+    {
+      "id": "on",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Set_Fan",
+      "args": [
+        1
+      ],
+      "x": -176,
+      "y": 256
+    },
+    {
+      "id": "blue",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Show_State",
+      "args": [
+        3
+      ],
+      "x": -176,
+      "y": 376
+    },
+    {
+      "id": "off",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Set_Fan",
+      "args": [
+        0
+      ],
+      "x": 200,
+      "y": 256
+    },
+    {
+      "id": "green",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Show_State",
+      "args": [
+        1
+      ],
+      "x": 200,
+      "y": 376
+    },
+    {
+      "id": "w",
+      "type": "wait",
+      "seconds": 1,
+      "x": 48,
+      "y": 512
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "port": "next",
+      "to": "c1"
+    },
+    {
+      "from": "c1",
+      "port": "true",
+      "to": "on"
+    },
+    {
+      "from": "on",
+      "port": "next",
+      "to": "blue"
+    },
+    {
+      "from": "blue",
+      "port": "next",
+      "to": "w"
+    },
+    {
+      "from": "c1",
+      "port": "false",
+      "to": "off"
+    },
+    {
+      "from": "off",
+      "port": "next",
+      "to": "green"
+    },
+    {
+      "from": "green",
+      "port": "next",
+      "to": "w"
+    },
+    {
+      "from": "w",
+      "port": "next",
+      "to": "c1"
+    }
+  ]
+}

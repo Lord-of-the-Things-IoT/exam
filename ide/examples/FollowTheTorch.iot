@@ -1,0 +1,196 @@
+{
+  "format": "atlas-iot-app",
+  "version": 1,
+  "space": "Smart-trix",
+  "finalized": true,
+  "name": "FollowTheTorch",
+  "description": "The Lab 4 demo rebuilt in the IDE: panel to 90 degrees, then forever: eclipse (red LED and alarm) when the panel is dark, otherwise green LED and the panel turns towards the light.",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "x": 48,
+      "y": 0
+    },
+    {
+      "id": "home",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Set_Panel_Angle",
+      "args": [
+        90
+      ],
+      "x": 0,
+      "y": 96
+    },
+    {
+      "id": "normal0",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Show_State",
+      "args": [
+        1
+      ],
+      "x": 0,
+      "y": 216
+    },
+    {
+      "id": "dark",
+      "type": "condition",
+      "expr": "Read_Sun() < 30",
+      "x": 0,
+      "y": 336
+    },
+    {
+      "id": "red",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Show_State",
+      "args": [
+        2
+      ],
+      "x": -232,
+      "y": 488
+    },
+    {
+      "id": "alarm",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Alarm",
+      "args": [],
+      "x": -232,
+      "y": 608
+    },
+    {
+      "id": "green",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Show_State",
+      "args": [
+        1
+      ],
+      "x": 232,
+      "y": 488
+    },
+    {
+      "id": "left",
+      "type": "condition",
+      "expr": "Read_Sun_Offset() > 35",
+      "x": 232,
+      "y": 608
+    },
+    {
+      "id": "toLeft",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Nudge_Panel",
+      "args": [
+        5
+      ],
+      "x": 40,
+      "y": 768
+    },
+    {
+      "id": "right",
+      "type": "condition",
+      "expr": "Read_Sun_Offset() < -35",
+      "x": 440,
+      "y": 768
+    },
+    {
+      "id": "toRight",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Nudge_Panel",
+      "args": [
+        -5
+      ],
+      "x": 440,
+      "y": 920
+    },
+    {
+      "id": "w",
+      "type": "wait",
+      "seconds": 0.2,
+      "x": 0,
+      "y": 1064
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "port": "next",
+      "to": "home"
+    },
+    {
+      "from": "home",
+      "port": "next",
+      "to": "normal0"
+    },
+    {
+      "from": "normal0",
+      "port": "next",
+      "to": "dark"
+    },
+    {
+      "from": "dark",
+      "port": "true",
+      "to": "red"
+    },
+    {
+      "from": "red",
+      "port": "next",
+      "to": "alarm"
+    },
+    {
+      "from": "alarm",
+      "port": "next",
+      "to": "w"
+    },
+    {
+      "from": "dark",
+      "port": "false",
+      "to": "green"
+    },
+    {
+      "from": "green",
+      "port": "next",
+      "to": "left"
+    },
+    {
+      "from": "left",
+      "port": "true",
+      "to": "toLeft"
+    },
+    {
+      "from": "toLeft",
+      "port": "next",
+      "to": "w"
+    },
+    {
+      "from": "left",
+      "port": "false",
+      "to": "right"
+    },
+    {
+      "from": "right",
+      "port": "true",
+      "to": "toRight"
+    },
+    {
+      "from": "toRight",
+      "port": "next",
+      "to": "w"
+    },
+    {
+      "from": "right",
+      "port": "false",
+      "to": "w"
+    },
+    {
+      "from": "w",
+      "port": "next",
+      "to": "dark"
+    }
+  ]
+}

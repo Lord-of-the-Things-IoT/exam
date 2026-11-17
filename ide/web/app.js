@@ -135,14 +135,15 @@ async function saveAddress(thing, ip) {
 
 /* ------------------------------------------------------------ startup scan (freeze) */
 
-// Tweet Types: the known ones only get a preferred order and colour (CSS classes); any other
-// type that arrives is counted and drawn too, with a fallback colour, without code changes
+// Tweet Types: the counters show only the types received; the known ones only get a preferred
+// order and colour (CSS classes), any other type gets a fallback colour, without code changes
 const KNOWN_KINDS = ["Identity_Thing", "Identity_Language", "Identity_Entity", "Service", "Relationship"];
 const FALLBACK_COLOURS = ["#7fc8c8", "#e6a06b", "#b9a3e3", "#a8c97a", "#e08aa0"];
+// only the types actually received: the known ones in their usual order, then any new type
 function kindsHeard(things) {
   const seen = new Set(things.flatMap((t) => t.cycle));
   const extra = [...seen].filter((k) => !KNOWN_KINDS.includes(k)).sort();
-  return [...KNOWN_KINDS, ...extra];
+  return [...KNOWN_KINDS.filter((k) => seen.has(k)), ...extra];
 }
 function kindColour(kind) {   // null for known kinds, styled by CSS
   if (KNOWN_KINDS.includes(kind)) return null;

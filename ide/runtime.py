@@ -138,6 +138,7 @@ class Run:
         self.detail = ""          # why it ended, or what it is doing
         self.node = None          # block being run
         self.values = {}          # last result shown on each block
+        self.seen = {}            # when each block last ran, so the editor can tell recent results from old ones
         self.steps = 0
         self.stop = threading.Event()
         self.thread = None
@@ -145,7 +146,8 @@ class Run:
     def view(self):
         return {"id": self.id, "name": self.name, "file": self.file, "started": self.started,
                 "ended": self.ended, "status": self.status, "detail": self.detail,
-                "node": self.node, "values": dict(self.values), "steps": self.steps}
+                "node": self.node, "values": dict(self.values), "steps": self.steps,
+                "ages": {k: round(time.time() - t, 2) for k, t in list(self.seen.items())}}
 
 
 class Runner:
@@ -267,6 +269,7 @@ class Runner:
                     return finish("failed", "a link points to a missing block")
                 run.node = current
                 run.steps += 1
+                run.seen[current] = time.time()
                 kind = node.get("type")
                 if kind == "service":
                     args = [int(a) for a in node.get("args") or []]

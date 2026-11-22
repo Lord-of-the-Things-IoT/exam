@@ -15,10 +15,12 @@
    opens them (double click), saves them (".iot" is added when missing), deletes them, imports an
    .iot file from this computer and exports the open app as an .iot file.
 
-   Uses $, $$, esc, getJSON, post, ui, glyph, kindColour from app.js. */
+   Panzoom moves and zooms the canvas, interact.js drags the blocks and the links (a block is a
+   drop zone for a link), Motion animates. Uses $, $$, esc, icon, glyph, getJSON, post, ui,
+   animate from app.js. */
 
 const Editor = (() => {
-  const GRID = 8, START_W = 120, NODE_W = 216;
+  const GRID = 8, NODE_W = 240;
   const FORMAT = "atlas-iot-app";
   const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 
@@ -28,12 +30,12 @@ const Editor = (() => {
     folder: null,      // where it was last saved
     dirty: false,
     sel: null,         // { kind: "node" | "edge", id }
-    view: { x: 60, y: 40, k: 1 },
     sizes: {},         // measured size of every node
-    drag: null,        // current pointer gesture
+    link: null,        // the link being drawn: { from, port, to: [x, y] }
     list: { workdir: "", apps: [] },
     lastData: "",
   };
+  let pz = null;       // Panzoom instance of the canvas
 
   /* ------------------------------------------------------------ model */
 
@@ -64,10 +66,7 @@ const Editor = (() => {
     if (to) st.app.edges.push({ from, port, to });
   }
 
-  function portsOf(n) {
-    if (n.type === "condition") return ["true", "false"];
-    return ["next"];
-  }
+  const portsOf = (n) => (n.type === "condition" ? ["true", "false"] : ["next"]);
 
   function touch() {
     st.dirty = true;
@@ -225,29 +224,39 @@ const Editor = (() => {
     if (r) return stopRun(r.id);
     const { errs } = validate();
     if (errs.length) {
-      st.sel = null; renderInspector();
+      select(null);
       return toast(`Fix ${errs.length} problem${errs.length > 1 ? "s" : ""} before running the app: see the list on the right`, "err");
     }
     activate({ app: st.app, file: st.file }, st.app.name);
   }
 
-  // the block being run glows, every block shows its last result
+  // while the app runs: the block being run gets a dashed ring, a block's result shows on its
+  // output for a second after it ran (the server says how long ago each block ran)
   function updateLive() {
     if (!st.app) return;
-    const r = activeRun(st.app.name) || runs().find((x) => x.name === st.app.name);
+    const r = activeRun(st.app.name);
     $$("#nodes .node").forEach((el) => {
       const id = el.dataset.id;
-      el.classList.toggle("running", Boolean(r && r.status === "active" && r.node === id));
+      const age = r && r.ages ? r.ages[id] : undefined;
+      el.classList.toggle("running", Boolean(r && (r.node === id || age < 1)));
       const v = el.querySelector(".n-val");
       const val = r && r.values ? r.values[id] : undefined;
-      v.textContent = val === undefined ? "" : val;
-      v.hidden = val === undefined;
+      const show = Boolean(r) && val !== undefined && (r.node === id || age === undefined || age < 1);
+      const text = show ? String(val) : "";
+      if (v.textContent !== text || v.hidden === show) {
+        const pop = show && v.textContent !== text;
+        v.textContent = text;
+        v.hidden = !show;
+        v.dataset.at = ["true", "false"].includes(String(val)) ? String(val) : "next";
+        if (pop) animate(v, { scale: [1.35, 1] }, { type: "spring", bounce: 0.5, duration: 0.4 });
+      }
     });
-    const btn = $("#ed-run"), on = Boolean(activeRun(st.app.name));
+    const btn = $("#ed-run"), on = Boolean(r);
     if (btn.dataset.state !== String(on)) {
       btn.dataset.state = String(on);
       btn.innerHTML = on ? `${icon("stop")}Stop` : `${icon("play")}Activate`;
-      btn.title = on ? "Stop this app" : "Run this app now (the version in the editor, saved or not)";
+      btn.classList.toggle("danger", on);
+      btn.classList.toggle("ok", !on);
     }
   }
 
@@ -267,34 +276,36 @@ const Editor = (() => {
     $("#workdir").textContent = st.list.workdir || "unknown";
     const box = $("#apps-list");
     if (st.list.error) {
-      box.innerHTML = `<div class="empty"><h3>The apps cannot be listed</h3><p>${esc(st.list.error)}</p></div>`;
+      box.innerHTML = `<div class="empty">${icon("triangle-alert")}<h3>The apps cannot be listed</h3><p>${esc(st.list.error)}</p></div>`;
       return;
     }
     if (!st.list.apps.length) {
-      box.innerHTML = `<div class="apps-empty">
-        <h3>No apps in this folder yet</h3>
-        <p>Start a new app, or open an .iot file saved before. Apps you save here are listed on this page.</p>
-        <div class="apps-actions"><button class="btn" data-home="new">${icon("plus")}New app</button><button class="btn quiet" data-home="import">${icon("folder-open")}Open an .iot file</button></div>
-      </div>`;
+      box.innerHTML = `<div class="empty">${icon("workflow")}<h3>No apps in this folder yet</h3>
+        <p>Start a new app, or open an .iot file saved before. Apps you save here are listed on this page.</p></div>`;
       return;
     }
-    box.innerHTML = `<p class="apps-tip">Double-click an app to open it in the editor</p>
-      <div class="sheet"><table class="grid apps-table">
+    box.innerHTML = `<article class="flush"><table class="data apps-table">
       <thead><tr><th>App</th><th>File</th><th>Blocks</th><th>State</th><th>Saved</th><th><span class="sr">Actions</span></th></tr></thead>
-      <tbody>${st.list.apps.map((a) => `<tr class="app-row" tabindex="0" data-file="${esc(a.file)}">
-        <td class="name">${esc(a.name)}<span class="sub">${esc(a.error || a.description || "")}</span></td>
+      <tbody>${st.list.apps.map((a) => {
+        const run = activeRun(a.name);
+        return `<tr class="app-row enter" tabindex="0" data-file="${esc(a.file)}" title="Double-click to open">
+        <td class="name"><div class="app-id"><span class="app-ico${a.error ? " bad" : run ? " on" : ""}">${icon("workflow")}</span>
+          <div><b>${esc(a.name)}</b><small class="muted">${esc(a.error || a.description || "")}</small></div></div></td>
         <td><code>${esc(a.file)}</code></td>
         <td>${a.error ? "" : a.nodes}</td>
-        <td>${a.error ? '<span class="bad">Cannot be read</span>' : activeRun(a.name) ? '<span class="run-badge">Active</span>' : a.finalized ? '<span class="good">Finalized</span>' : "Draft"}</td>
-        <td class="sub-cell">${new Date(a.modified * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td>
+        <td>${a.error ? '<span class="state bad">Unreadable</span>' : run ? '<span class="state ok">Active</span>' : a.finalized ? '<span class="state">Finalized</span>' : '<span class="muted">Draft</span>'}</td>
+        <td class="muted nowrap">${new Date(a.modified * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</td>
         <td class="row-actions">
-          ${a.error ? "" : activeRun(a.name)
-            ? `<button class="btn quiet small" data-stop-run="${esc(activeRun(a.name).id)}" title="Stop ${esc(a.name)}">${icon("stop")}Stop</button>`
-            : `<button class="btn quiet small" data-activate="${esc(a.file)}" data-name="${esc(a.name)}" title="Run ${esc(a.name)}">${icon("play")}Activate</button>`}
-          ${a.error ? "" : `<button class="btn quiet small icon-only" data-open="${esc(a.file)}" title="Open in the editor" aria-label="Open ${esc(a.file)}">${icon("pencil")}</button>
-          <button class="btn quiet small icon-only" data-export-file="${esc(a.file)}" title="Export: download the .iot file" aria-label="Export ${esc(a.file)}">${icon("download")}</button>`}
-          <button class="btn quiet small danger icon-only" data-delete="${esc(a.file)}" title="Delete the file" aria-label="Delete ${esc(a.file)}">${icon("trash")}</button>
-        </td></tr>`).join("")}</tbody></table></div>`;
+          ${a.error ? "" : run
+            ? `<button class="sm danger" data-stop-run="${esc(run.id)}">${icon("stop")}Stop</button>`
+            : `<button class="ok sm" data-activate="${esc(a.file)}" data-name="${esc(a.name)}">${icon("play")}Activate</button>`}
+          <span class="acts">
+            ${a.error ? "" : `<button class="secondary sm" data-open="${esc(a.file)}" data-tooltip="Open in the editor" aria-label="Open ${esc(a.file)}">${icon("pencil")}</button>
+            <button class="secondary sm" data-export-file="${esc(a.file)}" data-tooltip="Download the .iot file" aria-label="Export ${esc(a.file)}">${icon("download")}</button>`}
+            <button class="sm danger" data-delete="${esc(a.file)}" data-tooltip="Delete the file" aria-label="Delete ${esc(a.file)}">${icon("trash")}</button>
+          </span>
+        </td></tr>`;
+      }).join("")}</tbody></table></article>`;
   }
 
   async function openFile(file) {
@@ -389,8 +400,8 @@ const Editor = (() => {
     renderBar();
     renderCanvas();
     renderInspector();
-    renderChecks();
-    requestAnimationFrame(fit);
+    requestAnimationFrame(() => fit(false));
+    animate("#editor", { opacity: [0, 1] }, { duration: 0.25 });
   }
 
   async function leaveEditor() {
@@ -452,9 +463,7 @@ const Editor = (() => {
   async function finalize() {
     const { errs } = validate();
     if (errs.length) {
-      st.sel = null;
-      renderInspector();
-      renderChecks();
+      select(null);
       toast(`Fix ${errs.length} problem${errs.length > 1 ? "s" : ""} before finalizing: see the list on the right`, "err");
       return;
     }
@@ -479,9 +488,9 @@ const Editor = (() => {
     if (!st.app) return;
     const name = $("#ed-name");
     if (document.activeElement !== name) name.value = st.app.name;
-    name.classList.toggle("invalid", !NAME_RE.test(st.app.name));
+    if (NAME_RE.test(st.app.name)) name.removeAttribute("aria-invalid"); else name.setAttribute("aria-invalid", "true");
     const where = st.file ? (st.folder && st.folder !== st.list.workdir ? `${st.folder}/${st.file}` : st.file) : "not saved yet";
-    $("#ed-file").innerHTML = `<code>${esc(where)}</code>${st.dirty ? ' <span class="dot-dirty" title="Unsaved changes">unsaved changes</span>' : ""}${st.app.finalized ? ' <span class="good">finalized</span>' : ""}`;
+    $("#ed-file").innerHTML = `<code>${esc(where)}</code>${st.dirty ? ' <span class="state warn">unsaved</span>' : ""}${st.app.finalized ? ' <span class="state ok">finalized</span>' : ""}`;
   }
 
   function renderPalette(force) {
@@ -490,48 +499,48 @@ const Editor = (() => {
     if (!force && sig === st.lastData) return false;
     st.lastData = sig;
     const svcs = services().slice().sort((a, b) => a.name.localeCompare(b.name));
-    const types = [...new Set(svcs.map((s) => s.type))].sort();
+    const types = [...new Set(svcs.map((s) => s.type))].sort((a, b) => typeRank(a) - typeRank(b) || a.localeCompare(b));
     const rels = (d && d.relationships) || [];
-    const item = (data, html, title) => `<div class="pal-item" draggable="true" tabindex="0" data-pal='${esc(JSON.stringify(data))}' title="${esc(title)}">${html}</div>`;
+    const item = (data, html, title, cls) => `<div class="pal-item ${cls}" draggable="true" tabindex="0" data-pal='${esc(JSON.stringify(data))}' title="${esc(title)}">${html}</div>`;
     $("#palette").innerHTML = `
       <h3>Blocks</h3>
-      ${item({ type: "condition" }, '<span class="pal-mark cond"></span>Condition', "Tests service results with <, >, ==, AND, OR, NOT")}
-      ${item({ type: "wait" }, '<span class="pal-mark wait"></span>Wait', "Pauses the app for some seconds")}
+      ${item({ type: "condition" }, `${icon("split")}Condition`, "Tests service results with <, >, ==, AND, OR, NOT", "b-condition")}
+      ${item({ type: "wait" }, `${icon("timer")}Wait`, "Pauses the app for some seconds", "b-wait")}
       ${types.map((ty) => `<h3>${esc(ty)} services</h3>${svcs.filter((s) => s.type === ty).map((s) =>
-        item({ type: "service", thing: s.thing, service: s.name }, `${glyph(s.type)}<code>${esc(s.name)}</code>`, s.description)).join("")}`).join("")}
+        item({ type: "service", thing: s.thing, service: s.name }, `${glyph(s.type)}<code>${esc(s.name)}</code>`, s.description, `t-${s.type.toLowerCase()}`)).join("")}`).join("")}
       ${rels.length ? `<h3>Relationships</h3>${rels.map((r) =>
         item({ type: "relationship", thing: r.thing, name: r.name, kind: r.kind, first: r.first, second: r.second },
-          `<span class="pal-mark rel ${r.kind}"></span><span><code>${esc(r.name)}</code><span class="pal-sub">${esc(r.first)} ${r.kind === "order" ? "then" : "if, then"} ${esc(r.second)}</span></span>`,
-          r.description)).join("")}` : ""}
-      ${!svcs.length ? '<p class="pal-empty">No services discovered yet</p>' : ""}`;
+          `<span><code>${esc(r.name)}</code><small>${esc(r.first)} ${r.kind === "order" ? "then" : "if, then"} ${esc(r.second)}</small></span>`,
+          r.description, `p-rel ${r.kind}`)).join("")}` : ""}
+      ${!svcs.length ? '<p class="muted">No services discovered yet</p>' : ""}`;
     return true;
   }
 
   /* ------------------------------------------------------------ rendering: canvas */
 
   function nodeHTML(n, errIds) {
-    const cls = `node n-${n.type}${st.sel && st.sel.kind === "node" && st.sel.id === n.id ? " sel" : ""}${errIds.has(n.id) ? " err" : ""}`;
-    let head = "", body = "";
+    let head = "", body = "", tint = "";
     if (n.type === "start") {
-      head = "Start";
+      head = `${icon("play")}Start`;
     } else if (n.type === "service") {
-      const f = findService(n.thing, n.service);
-      const s = f.svc;
-      head = `${s ? glyph(s.type) : ""}<code>${esc(n.service)}</code>`;
+      const s = findService(n.thing, n.service).svc;
+      tint = s ? ` t-${s.type.toLowerCase()}` : "";
+      head = `${s ? glyph(s.type) : ""}<code>${esc(n.service)}</code><span class="n-ent">${esc(s ? s.entity_name : "not in the space")}</span>`;
       const ins = s ? s.inputs : [];
-      body = `<span class="n-sub">${esc(s ? s.entity_name : "not in the space")}${s && s.output !== "void" ? `, returns ${esc(s.output)}` : ""}</span>
+      body = `${s && s.output !== "void" ? `<small class="muted">returns ${esc(s.output)}</small>` : ""}
         ${ins.map((inp, k) => `<span class="n-arg">${esc(inp.name)} = <b>${esc((n.args || [])[k] ?? "?")}</b></span>`).join("")}`;
     } else if (n.type === "condition") {
-      head = "Condition";
+      head = `${icon("split")}Condition`;
       body = `<code class="n-expr">${esc(n.expr || "write a condition")}</code>`;
     } else if (n.type === "wait") {
-      head = "Wait";
+      head = `${icon("timer")}Wait`;
       body = `<span class="n-arg"><b>${esc(n.seconds ?? "?")}</b> s</span>`;
     }
-    const ports = portsOf(n).map((p) => `<span class="port out p-${p}" data-port="${p}" title="Drag to link: ${p === "next" ? "then" : `if ${p}`}">${p === "next" ? "" : `<i>${p}</i>`}</span>`).join("");
-    return `<div class="${cls}" data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px">
+    const sel = st.sel && st.sel.kind === "node" && st.sel.id === n.id ? " sel" : "";
+    const ports = portsOf(n).map((p) => `<span class="port out p-${p}" data-port="${p}" title="Drag to link: ${p === "next" ? "then" : `if ${p}`}"></span>`).join("");
+    return `<div class="node panzoom-exclude n-${n.type}${tint}${sel}${errIds.has(n.id) ? " err" : ""}" data-id="${esc(n.id)}" style="left:${n.x}px;top:${n.y}px">
       ${n.type !== "start" ? '<span class="port in"></span>' : ""}
-      <div class="n-head">${head}</div>${body ? `<div class="n-body">${body}</div>` : ""}<span class="n-val" hidden></span>${ports}</div>`;
+      <div class="n-head">${head}</div>${body.trim() ? `<div class="n-body">${body}</div>` : ""}<span class="n-val" hidden></span>${ports}</div>`;
   }
 
   function renderCanvas() {
@@ -542,7 +551,6 @@ const Editor = (() => {
     st.sizes = {};
     $$("#nodes .node").forEach((el) => { st.sizes[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight }; });
     renderEdges();
-    applyView();
     updateLive();
     $("#ed-hint").hidden = st.app.nodes.length > 1;
   }
@@ -585,47 +593,41 @@ const Editor = (() => {
   }
 
   function renderEdges() {
-    const out = [`<defs><marker id="ed-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-      <path d="M0 1L9 5L0 9z" class="arrow"/></marker></defs>`];
+    const out = [`<defs>${["next", "true", "false"].map((p) => `<marker id="ed-arrow-${p}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M1 1L8.5 5L1 9" class="arrow a-${p}"/></marker>`).join("")}</defs>`];
     for (const e of st.app.edges) {
       const a = nodeById(e.from), b = nodeById(e.to);
       if (!a || !b) continue;
       const d = edgePath(a, e.port, b);
       const sel = st.sel && st.sel.kind === "edge" && st.sel.id === `${e.from}:${e.port}` ? " sel" : "";
-      out.push(`<g class="edge e-${e.port}${sel}" data-edge="${esc(e.from)}:${esc(e.port)}">
-        <path class="hit" d="${d}"/><path class="line" d="${d}" marker-end="url(#ed-arrow)"/></g>`);
+      out.push(`<g class="edge panzoom-exclude e-${e.port}${sel}" data-edge="${esc(e.from)}:${esc(e.port)}">
+        <path class="hit" d="${d}"/><path class="line" d="${d}" marker-end="url(#ed-arrow-${e.port})"/></g>`);
     }
-    if (st.drag && st.drag.kind === "link") {
-      const a = nodeById(st.drag.from), [sx, sy] = portPoint(a, st.drag.port), [tx, ty] = st.drag.to;
-      out.push(`<path class="temp" d="M${sx},${sy} C${sx},${sy + 60} ${tx},${ty - 60} ${tx},${ty}"/>`);
+    if (st.link) {
+      const a = nodeById(st.link.from), [sx, sy] = portPoint(a, st.link.port), [tx, ty] = st.link.to;
+      out.push(`<path class="temp e-${st.link.port}" d="M${sx},${sy} C${sx},${sy + 60} ${tx},${ty - 60} ${tx},${ty}"/>`);
     }
     $("#edges").innerHTML = out.join("");
   }
 
-  function applyView() {
-    const v = st.view, c = $("#canvas");
-    $("#world").style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.k})`;
-    c.style.backgroundSize = `${24 * v.k}px ${24 * v.k}px`;
-    c.style.backgroundPosition = `${v.x}px ${v.y}px`;
-    $("#zoom-level").textContent = `${Math.round(v.k * 100)}%`;
-  }
+  /* ------------------------------------------------------------ view (Panzoom) */
+
+  const scale = () => (pz ? pz.getScale() : 1);
 
   function toWorld(clientX, clientY) {
-    const r = $("#canvas").getBoundingClientRect();
-    return [(clientX - r.left - st.view.x) / st.view.k, (clientY - r.top - st.view.y) / st.view.k];
+    const r = $("#canvas").getBoundingClientRect(), k = scale(), p = pz.getPan();
+    return [(clientX - r.left) / k - p.x, (clientY - r.top) / k - p.y];
   }
 
-  function zoomAt(k, cx, cy) {
-    const v = st.view, r = $("#canvas").getBoundingClientRect();
-    k = Math.min(2, Math.max(0.4, k));
-    const px = cx - r.left, py = cy - r.top;
-    v.x = px - ((px - v.x) * k) / v.k;
-    v.y = py - ((py - v.y) * k) / v.k;
-    v.k = k;
-    applyView();
+  // the dotted grid of the canvas follows the view
+  function onView() {
+    const k = scale(), p = pz.getPan(), c = $("#canvas");
+    c.style.backgroundSize = `${24 * k}px ${24 * k}px`;
+    c.style.backgroundPosition = `${p.x * k}px ${p.y * k}px`;
+    $("#zoom-level").textContent = `${Math.round(k * 100)}%`;
   }
 
-  function fit() {
+  function fit(smooth = true) {
     if (!st.app || !st.app.nodes.length) return;
     const r = $("#canvas").getBoundingClientRect();
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -634,8 +636,9 @@ const Editor = (() => {
       x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + s.w + 60); y1 = Math.max(y1, n.y + s.h + 40);
     }
     const k = Math.min(1.2, Math.max(0.4, Math.min((r.width - 80) / (x1 - x0), (r.height - 80) / (y1 - y0))));
-    st.view = { k, x: (r.width - (x1 - x0) * k) / 2 - x0 * k, y: Math.max(32, (r.height - (y1 - y0) * k) / 2) - y0 * k };
-    applyView();
+    const px = (r.width - (x1 - x0) * k) / 2 / k - x0, py = Math.max(32, (r.height - (y1 - y0) * k) / 2) / k - y0;
+    pz.zoom(k, { animate: smooth, force: true });
+    setTimeout(() => pz.pan(px, py, { animate: smooth, force: true }));
   }
 
   /* ------------------------------------------------------------ rendering: inspector */
@@ -649,54 +652,56 @@ const Editor = (() => {
     if (n) {
       html += `<h3>${n.type === "service" ? `<code>${esc(n.service)}</code>` : esc(label(n))}</h3>`;
       if (n.type === "start") {
-        html += '<p class="insp-note">The app begins here. Link it to the first block.</p>';
+        html += '<p class="note">The app begins here. Link it to the first block.</p>';
       } else if (n.type === "service") {
         const f = findService(n.thing, n.service);
         if (f.svc) {
-          html += `<p class="insp-note">${esc(f.svc.description)}</p><dl class="insp-facts"><dt>Thing</dt><dd><code>${esc(n.thing)}</code></dd>
-            <dt>Entity</dt><dd>${esc(f.svc.entity_name)}</dd><dt>Type</dt><dd>${esc(f.svc.type)}</dd><dt>Returns</dt><dd><code>${esc(f.svc.output)}</code></dd></dl>`;
-          html += f.svc.inputs.map((inp, k) => `<label class="field"><span>${esc(inp.name)} <i>${esc(inp.type)}</i></span>
+          html += `<p class="note">${esc(f.svc.description)}</p><dl class="insp-facts"><dt>Thing</dt><dd><code>${esc(n.thing)}</code></dd>
+            <dt>Entity</dt><dd>${esc(f.svc.entity_name)}</dd><dt>Type</dt><dd>${glyph(f.svc.type)} ${esc(f.svc.type)}</dd><dt>Returns</dt><dd><code>${esc(f.svc.output)}</code></dd></dl>`;
+          html += f.svc.inputs.map((inp, k) => `<label>${esc(inp.name)} <small class="muted">${esc(inp.type)}</small>
             <input type="number" step="1" data-arg="${k}" value="${esc((n.args || [])[k] ?? "")}"></label>`).join("");
-          html += '<p class="insp-note">Its output link is followed only if the call succeeds.</p>';
+          html += '<p class="note">Its output link is followed only if the call succeeds.</p>';
         } else {
-          html += `<p class="insp-note bad">${esc(f.error)}. This block came from another space or the thing is off.</p>`;
+          html += `<p class="note err">${esc(f.error)}. This block came from another space or the thing is off.</p>`;
         }
       } else if (n.type === "condition") {
-        html += `<label class="field"><span>Condition</span>
-          <textarea data-expr rows="3" spellcheck="false">${esc(n.expr || "")}</textarea></label>
-          <p class="insp-note">Compare the result of services, for example<br><code>Read_Temp() &gt; 28</code><br>
+        html += `<label>Condition<textarea data-expr rows="3" spellcheck="false">${esc(n.expr || "")}</textarea></label>
+          <p class="note">Compare the result of services, for example<br><code>Read_Temp() &gt; 28</code><br>
           <code>Read_Sun() &lt; 60 AND NOT Read_Temp() &gt;= 35</code><br>Operators: &lt; &lt;= &gt; &gt;= == != , AND, OR, NOT, ( ).
-          The services are called when the block is reached. Link <b>true</b> and <b>false</b> to the blocks that follow.</p>`;
+          The services are called when the block is reached. Link <b class="c-true">true</b> and <b class="c-false">false</b> to the blocks that follow.</p>`;
       } else if (n.type === "wait") {
-        html += `<label class="field"><span>Seconds</span><input type="number" min="0" step="0.5" data-seconds value="${esc(n.seconds ?? "")}"></label>`;
+        html += `<label>Seconds<input type="number" min="0" step="0.5" data-seconds value="${esc(n.seconds ?? "")}"></label>`;
       }
-      if (n.type !== "start") html += `<button class="btn quiet small danger" data-del-node>${icon("trash")}Delete block</button>`;
+      if (n.type !== "start") html += `<button class="sm danger" data-del-node>${icon("trash")}Delete block</button>`;
     } else if (e) {
       const a = nodeById(e.from), b = nodeById(e.to);
-      html += `<h3>Link</h3><p class="insp-note">${esc(label(a))} ${e.port === "next" ? "then" : `if ${e.port}`} ${esc(label(b))}</p>
-        <button class="btn quiet small danger" data-del-edge>${icon("trash")}Delete link</button>`;
+      html += `<h3>Link</h3><p class="note">${esc(label(a))} ${e.port === "next" ? "then" : `if <b class="c-${e.port}">${e.port}</b>`} ${esc(label(b))}</p>
+        <button class="sm danger" data-del-edge>${icon("trash")}Delete link</button>`;
     } else {
       html += `<h3>App</h3>
-        <label class="field"><span>Description</span><textarea data-desc rows="3">${esc(st.app.description || "")}</textarea></label>
-        <p class="insp-note">Select a block or a link to edit it. Delete removes the selection, the mouse wheel zooms, dragging the background moves the view.</p>`;
+        <label>Description<textarea data-desc rows="3">${esc(st.app.description || "")}</textarea></label>
+        <p class="note">Select a block or a link to edit it. Delete removes the selection, the mouse wheel zooms, dragging the background moves the view.</p>`;
     }
     html += '<div id="checks"></div>';
     box.innerHTML = html;
     renderChecks();
+    animate(box.children, { opacity: [0, 1], x: [6, 0] }, { duration: 0.2, delay: stagger(0.02) });
   }
 
   function renderChecks() {
     const box = $("#checks");
     if (!box || !st.app) return;
     const { errs, warns } = validate();
-    const item = (x, cls) => `<li class="${cls}"${x.node ? ` data-goto-node="${esc(x.node)}"` : ""}>${esc(x.msg)}</li>`;
-    box.innerHTML = `<h4>Check</h4>${!errs.length && !warns.length ? '<p class="good">Ready to finalize</p>'
-      : `<ul class="checks">${errs.map((x) => item(x, "c-err")).join("")}${warns.map((x) => item(x, "c-warn")).join("")}</ul>`}`;
+    const item = (x, cls, ic) => `<li class="${cls}"${x.node ? ` data-goto-node="${esc(x.node)}"` : ""}>${icon(ic)}<span>${esc(x.msg)}</span></li>`;
+    box.innerHTML = `<h4>Check</h4>${!errs.length && !warns.length ? `<p class="ready">${icon("check")}Ready to finalize</p>`
+      : `<ul class="checks">${errs.map((x) => item(x, "c-err", "circle-x")).join("")}${warns.map((x) => item(x, "c-warn", "triangle-alert")).join("")}</ul>`}`;
   }
 
+  // selecting only changes classes: the blocks are not redrawn, so a drag can start on them
   function select(sel) {
     st.sel = sel;
-    renderCanvas();
+    $$("#nodes .node").forEach((el) => el.classList.toggle("sel", Boolean(sel && sel.kind === "node" && sel.id === el.dataset.id)));
+    $$("#edges .edge").forEach((el) => el.classList.toggle("sel", Boolean(sel && sel.kind === "edge" && sel.id === el.dataset.edge)));
     renderInspector();
   }
 
@@ -705,32 +710,37 @@ const Editor = (() => {
   function addFromPalette(data, x, y, linkAfterSelected = false) {
     const a = st.app;
     let first = null;
+    const added = [];
+    const svcNode = (service, nx, ny) => {
+      const s = findService(data.thing, service).svc;
+      return { id: uid(), type: "service", thing: data.thing, service, args: s ? s.inputs.map(() => "") : [], x: nx, y: ny };
+    };
     if (data.type === "service") {
-      const f = findService(data.thing, data.service);
-      first = { id: uid(), type: "service", thing: data.thing, service: data.service, args: f.svc ? f.svc.inputs.map(() => "") : [], x, y };
-      a.nodes.push(first);
+      first = svcNode(data.service, x, y);
+      added.push(first);
     } else if (data.type === "condition") {
       first = { id: uid(), type: "condition", expr: "", x, y };
-      a.nodes.push(first);
+      added.push(first);
     } else if (data.type === "wait") {
       first = { id: uid(), type: "wait", seconds: 1, x, y };
-      a.nodes.push(first);
+      added.push(first);
     } else if (data.type === "relationship") {
-      const sB = findService(data.thing, data.second).svc;
-      const b = { id: uid(), type: "service", thing: data.thing, service: data.second, args: sB ? sB.inputs.map(() => "") : [], x, y: y + 160 };
+      const b = svcNode(data.second, x, y + 160);
       if (data.kind === "order") {
-        const sA = findService(data.thing, data.first).svc;
-        first = { id: uid(), type: "service", thing: data.thing, service: data.first, args: sA ? sA.inputs.map(() => "") : [], x, y };
-        a.nodes.push(first, b);
+        first = svcNode(data.first, x, y);
+        added.push(first, b);
+        a.nodes.push(...added);
         setEdge(first.id, "next", b.id);
       } else {
         first = { id: uid(), type: "condition", expr: `${data.first}() > N`, x, y };
         b.x = x - 40;
-        a.nodes.push(first, b);
+        added.push(first, b);
+        a.nodes.push(...added);
         setEdge(first.id, "true", b.id);
       }
     }
     if (!first) return;
+    if (data.type !== "relationship") a.nodes.push(...added);
     // a block added with a click (not dragged to a place) goes after the selected one, if its output is free
     const prev = linkAfterSelected && st.sel && st.sel.kind === "node" ? nodeById(st.sel.id) : null;
     if (prev && portsOf(prev).length === 1 && !a.edges.some((e) => e.from === prev.id) && data.type !== "relationship" && prev.id !== first.id) {
@@ -739,6 +749,8 @@ const Editor = (() => {
     st.sel = { kind: "node", id: first.id };
     touch();
     renderInspector();
+    const els = added.map((n) => $(`#nodes .node[data-id="${CSS.escape(n.id)}"]`)).filter(Boolean);
+    animate(els, { opacity: [0, 1], scale: [0.92, 1] }, { type: "spring", bounce: 0.35, duration: 0.4 });
   }
 
   function addAtCentre(data) {
@@ -748,12 +760,14 @@ const Editor = (() => {
     addFromPalette(data, snap(x), snap(y), true);
   }
 
-  function deleteSelection() {
+  async function deleteSelection() {
     if (!st.sel) return;
     if (st.sel.kind === "node") {
       const n = nodeById(st.sel.id);
       if (!n) return;
       if (n.type === "start") { toast("Start cannot be deleted: every app has one", "err"); return; }
+      const el = $(`#nodes .node[data-id="${CSS.escape(n.id)}"]`);
+      if (el) await animate(el, { opacity: 0, scale: 0.9 }, { duration: 0.15 });
       st.app.nodes = st.app.nodes.filter((x) => x.id !== n.id);
       st.app.edges = st.app.edges.filter((e) => e.from !== n.id && e.to !== n.id);
     } else {
@@ -764,85 +778,90 @@ const Editor = (() => {
     touch();
   }
 
-  /* ------------------------------------------------------------ pointer gestures */
+  /* ------------------------------------------------------------ gestures (interact.js) */
 
-  function onPointerDown(ev) {
-    if (ev.button !== 0) return;
-    const port = ev.target.closest(".port.out");
-    const node = ev.target.closest(".node");
-    const edge = ev.target.closest(".edge");
-    const [wx, wy] = toWorld(ev.clientX, ev.clientY);
-    if (port && node) {
-      st.drag = { kind: "link", from: node.dataset.id, port: port.dataset.port, to: [wx, wy] };
-    } else if (node) {
-      const n = nodeById(node.dataset.id);
-      if (!st.sel || st.sel.id !== n.id) select({ kind: "node", id: n.id });
-      st.drag = { kind: "move", id: n.id, dx: wx - n.x, dy: wy - n.y, moved: false };
-    } else if (edge) {
-      select({ kind: "edge", id: edge.dataset.edge });
-      return;
-    } else {
-      st.drag = { kind: "pan", x: ev.clientX, y: ev.clientY, vx: st.view.x, vy: st.view.y, moved: false };
-    }
-    try { $("#canvas").setPointerCapture(ev.pointerId); } catch (e) { /* not available for this pointer */ }
-    ev.preventDefault();
-    $("#canvas").focus({ preventScroll: true });
-  }
+  function bindGestures() {
+    const canvas = $("#canvas");
+    pz = Panzoom($("#world"), { canvas: true, origin: "0 0", minScale: 0.4, maxScale: 2, step: 0.15, cursor: "default" });
+    $("#world").addEventListener("panzoomchange", onView);
+    canvas.addEventListener("wheel", (ev) => { if (!st.link) pz.zoomWithWheel(ev); }, { passive: false });
+    onView();
 
-  function onPointerMove(ev) {
-    const d = st.drag;
-    if (!d) return;
-    const [wx, wy] = toWorld(ev.clientX, ev.clientY);
-    if (d.kind === "link") {
-      d.to = [wx, wy];
-      renderEdges();
-      $$("#nodes .node.drop").forEach((x) => x.classList.remove("drop"));
-      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".node");
-      if (over && over.dataset.id !== d.from && !over.classList.contains("n-start")) over.classList.add("drop");
-    } else if (d.kind === "move") {
-      const n = nodeById(d.id);
-      n.x = wx - d.dx; n.y = wy - d.dy; d.moved = true;
-      const el = $(`#nodes .node[data-id="${CSS.escape(n.id)}"]`);
-      el.style.left = `${n.x}px`; el.style.top = `${n.y}px`;
-      renderEdges();
-    } else if (d.kind === "pan") {
-      st.view.x = d.vx + ev.clientX - d.x;
-      st.view.y = d.vy + ev.clientY - d.y;
-      d.moved = d.moved || Math.abs(ev.clientX - d.x) + Math.abs(ev.clientY - d.y) > 3;
-      applyView();
-    }
-  }
+    // a click on the background (no pan) clears the selection; a click on a block or link selects it
+    let down = null;
+    canvas.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0 || ev.target.closest(".port")) return;
+      const node = ev.target.closest(".node"), edge = ev.target.closest(".edge");
+      if (node) { if (!st.sel || st.sel.id !== node.dataset.id) select({ kind: "node", id: node.dataset.id }); }
+      else if (edge) select({ kind: "edge", id: edge.dataset.edge });
+      else down = [ev.clientX, ev.clientY];
+      canvas.focus({ preventScroll: true });
+    });
+    canvas.addEventListener("pointerup", (ev) => {
+      if (down && Math.abs(ev.clientX - down[0]) + Math.abs(ev.clientY - down[1]) < 4 && st.sel) select(null);
+      down = null;
+    });
 
-  function onPointerUp(ev) {
-    const d = st.drag;
-    st.drag = null;
-    if (!d) return;
-    if (d.kind === "link") {
-      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".node");
-      if (over && over.dataset.id !== d.from && !over.classList.contains("n-start")) {
-        setEdge(d.from, d.port, over.dataset.id);
-        touch();
-      } else {
-        renderEdges();
-      }
-    } else if (d.kind === "move" && d.moved) {
-      const n = nodeById(d.id);
-      n.x = snap(n.x); n.y = snap(n.y);
-      touch();
-    } else if (d.kind === "pan" && !d.moved && st.sel) {
-      select(null);
-    }
+    // moving a block: it follows the pointer, then settles on the grid
+    interact("#nodes .node").draggable({
+      ignoreFrom: ".port",
+      listeners: {
+        move(ev) {
+          const n = nodeById(ev.target.dataset.id), k = scale();
+          n.x += ev.dx / k; n.y += ev.dy / k; st.moved = true;
+          ev.target.style.left = `${n.x}px`; ev.target.style.top = `${n.y}px`;
+          renderEdges();
+        },
+        end(ev) {
+          const n = nodeById(ev.target.dataset.id);
+          const from = [n.x, n.y];
+          n.x = snap(n.x); n.y = snap(n.y);
+          animate(ev.target, { left: [`${from[0]}px`, `${n.x}px`], top: [`${from[1]}px`, `${n.y}px`] }, { duration: 0.15 })
+            .then(() => { st.moved = false; touch(); });
+        },
+      },
+    });
+
+    // drawing a link: from an output dot to a block, which lights up as a drop zone
+    interact("#nodes .port.out").draggable({
+      listeners: {
+        start(ev) {
+          const node = ev.target.closest(".node");
+          st.link = { from: node.dataset.id, port: ev.target.dataset.port, to: toWorld(ev.clientX, ev.clientY) };
+          canvas.classList.add("linking");
+        },
+        move(ev) { st.link.to = toWorld(ev.clientX, ev.clientY); renderEdges(); },
+        end() { st.link = null; canvas.classList.remove("linking"); renderEdges(); },
+      },
+    });
+    interact("#nodes .node").dropzone({
+      accept: ".port.out",
+      overlap: "pointer",
+      checker: (dragEv, ev, dropped, zone, zoneEl, dragable, dragEl) =>
+        dropped && !zoneEl.classList.contains("n-start") && zoneEl !== dragEl.closest(".node"),
+      listeners: {
+        dragenter(ev) { ev.target.classList.add("drop"); },
+        dragleave(ev) { ev.target.classList.remove("drop"); },
+        drop(ev) {
+          ev.target.classList.remove("drop");
+          if (!st.link) return;
+          setEdge(st.link.from, st.link.port, ev.target.dataset.id);
+          st.link = null;
+          touch();
+        },
+      },
+    });
   }
 
   /* ------------------------------------------------------------ dialogs and toasts */
 
   function ask({ title, text = "", fields = [], ok = "OK", cancel = "Cancel", danger = false }) {
     const dlg = $("#dlg");
-    dlg.innerHTML = `<form method="dialog" class="dlg-body">
-      <h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}
-      ${fields.map((f) => `<label class="field"><span>${esc(f.label)}</span><input name="${esc(f.name)}" value="${esc(f.value || "")}" spellcheck="false" autocomplete="off"></label>`).join("")}
-      <div class="dlg-actions"><button class="btn${danger ? " danger-fill" : ""}" value="ok" type="submit">${esc(ok)}</button>
-      <button class="btn quiet" value="cancel" type="submit" formnovalidate>${esc(cancel)}</button></div></form>`;
+    dlg.innerHTML = `<article><form method="dialog">
+      <h3>${esc(title)}</h3>${text ? `<p class="muted">${esc(text)}</p>` : ""}
+      ${fields.map((f) => `<label>${esc(f.label)}<input name="${esc(f.name)}" value="${esc(f.value || "")}" spellcheck="false" autocomplete="off"></label>`).join("")}
+      <footer><button class="secondary" value="cancel" type="submit" formnovalidate>${esc(cancel)}</button>
+      <button class="${danger ? "danger-fill" : ""}" value="ok" type="submit">${esc(ok)}</button></footer></form></article>`;
     return new Promise((resolve) => {
       dlg.onclose = () => {
         if (dlg.returnValue !== "ok") return resolve(null);
@@ -852,6 +871,7 @@ const Editor = (() => {
       };
       dlg.returnValue = "";
       dlg.showModal();
+      animate($("article", dlg), { opacity: [0, 1], y: [10, 0] }, { duration: 0.22 });
       ($("input", dlg) || $('button[value="ok"]', dlg)).focus();
     });
   }
@@ -860,9 +880,10 @@ const Editor = (() => {
   function toast(msg, kind = "ok") {
     const t = $("#toast");
     t.textContent = msg;
-    t.className = `toast show ${kind}`;
+    t.className = `toast ${kind}`;
+    animate(t, { opacity: [0, 1], y: [12, 0] }, { duration: 0.25 });
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.className = "toast"; }, kind === "ok" ? 2800 : 6000);
+    toastTimer = setTimeout(() => animate(t, { opacity: 0, y: 8 }, { duration: 0.3 }), kind === "ok" ? 2800 : 6000);
   }
 
   /* ------------------------------------------------------------ events */
@@ -871,12 +892,10 @@ const Editor = (() => {
     $("#app-new").addEventListener("click", async () => { if (await leaveEditor()) load(newApp(), null, null); });
     $("#app-import").addEventListener("click", () => $("#app-import-file").click());
     $("#app-import-file").addEventListener("change", (ev) => importFile(ev.target));
-    $("#workdir-change").addEventListener("click", changeWorkdir);
+    $("#workdir-change").addEventListener("click", (ev) => { ev.preventDefault(); changeWorkdir(); });
     $("#apps-list").addEventListener("click", (ev) => {
       const b = ev.target.closest("button");
       if (!b) return;
-      if (b.dataset.home === "new") $("#app-new").click();
-      if (b.dataset.home === "import") $("#app-import").click();
       if (b.dataset.open) openFile(b.dataset.open);
       if (b.dataset.exportFile) exportFile(b.dataset.exportFile);
       if (b.dataset.delete) deleteFile(b.dataset.delete);
@@ -920,15 +939,11 @@ const Editor = (() => {
       addFromPalette(JSON.parse(raw), snap(x - NODE_W / 2), snap(y - 20));
     });
 
-    canvas.addEventListener("pointerdown", onPointerDown);
-    canvas.addEventListener("pointermove", onPointerMove);
-    canvas.addEventListener("pointerup", onPointerUp);
-    canvas.addEventListener("pointercancel", () => { st.drag = null; renderEdges(); });
-    canvas.addEventListener("wheel", (ev) => { ev.preventDefault(); zoomAt(st.view.k * (ev.deltaY < 0 ? 1.1 : 1 / 1.1), ev.clientX, ev.clientY); }, { passive: false });
-    const centre = () => { const r = canvas.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-    $("#zoom-in").addEventListener("click", () => zoomAt(st.view.k * 1.2, ...centre()));
-    $("#zoom-out").addEventListener("click", () => zoomAt(st.view.k / 1.2, ...centre()));
-    $("#zoom-fit").addEventListener("click", fit);
+    bindGestures();
+    const centre = () => { const r = canvas.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; };
+    $("#zoom-in").addEventListener("click", () => pz.zoomToPoint(scale() * 1.2, centre(), { animate: true }));
+    $("#zoom-out").addEventListener("click", () => pz.zoomToPoint(scale() / 1.2, centre(), { animate: true }));
+    $("#zoom-fit").addEventListener("click", () => fit(true));
 
     // inspector fields
     const insp = $("#inspector");
@@ -966,7 +981,7 @@ const Editor = (() => {
   return {
     // new discovery data: redraw only if the services or relationships changed
     onData() {
-      if (st.app && st.drag === null && renderPalette(false)) { renderCanvas(); renderChecks(); }
+      if (st.app && !st.link && !st.moved && renderPalette(false)) { renderCanvas(); renderChecks(); }
       if (st.app) updateLive();
       const sig = JSON.stringify(runs().map((r) => [r.name, r.status]));
       if (sig !== st.runsSig) { st.runsSig = sig; if (!$("#apps-home").hidden) renderHome(); }

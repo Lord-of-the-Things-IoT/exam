@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Atlas IoT App IDE</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='6' fill='%23D99A0B'/><circle cx='16' cy='16' r='12' fill='none' stroke='%239aa7b6' stroke-width='2.5' stroke-dasharray='5 3'/></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='6' fill='%23f2a900'/><circle cx='16' cy='16' r='12' fill='none' stroke='%238891a0' stroke-width='2.5' stroke-dasharray='5 3'/></svg>">
+  <!-- libraries are vendored (see vendor/LICENSES.txt): the IDE must work offline at the demo -->
+  <link rel="stylesheet" href="vendor/pico.amber.min.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,26 +16,23 @@
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
         <circle class="sun" cx="16" cy="16" r="5.5"/>
-        <circle class="orbit" cx="16" cy="16" r="12"/>
-        <circle class="sat" cx="27.2" cy="11.6" r="2.4"/>
+        <g class="orbit-g"><circle class="orbit" cx="16" cy="16" r="12"/><circle class="sat" cx="27.2" cy="11.6" r="2.4"/></g>
       </svg>
-      <div class="brand-text">
-        <span class="brand-name">Atlas IDE</span>
-        <span class="brand-sub" id="brand-sub">IoT apps for Atlas smart spaces</span>
+      <div>
+        <strong>Atlas IDE</strong>
+        <small id="brand-sub">IoT apps for Atlas smart spaces</small>
       </div>
     </div>
     <dl class="meta" id="meta" aria-label="Smart space"></dl>
-    <button class="btn quiet" id="rescan" title="Forget what the IDE knows and listen to the smart space again">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>
-      Scan again
-    </button>
+    <button class="secondary" id="rescan" data-tooltip="Forget what the IDE knows and listen again" data-placement="left"><i data-lucide="radar"></i>Scan again</button>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="IDE sections">
-    <button role="tab" data-tab="things" aria-selected="true"><i class="tick-key Identity_Thing" aria-hidden="true"></i>Things<span class="count" id="n-things">0</span></button>
-    <button role="tab" data-tab="services" aria-selected="false"><i class="tick-key Service" aria-hidden="true"></i>Services<span class="count" id="n-services">0</span></button>
-    <button role="tab" data-tab="relationships" aria-selected="false"><i class="tick-key Relationship" aria-hidden="true"></i>Relationships<span class="count" id="n-relationships">0</span></button>
-    <button role="tab" data-tab="apps" aria-selected="false">Apps<span class="count" id="n-apps">0</span></button>
+    <button role="tab" data-tab="things" aria-selected="true">Things <span class="count" id="n-things">0</span></button>
+    <button role="tab" data-tab="services" aria-selected="false">Services <span class="count" id="n-services">0</span></button>
+    <button role="tab" data-tab="relationships" aria-selected="false">Relationships <span class="count" id="n-relationships">0</span></button>
+    <button role="tab" data-tab="apps" aria-selected="false">Apps <span class="count" id="n-apps">0</span></button>
+    <span class="tab-ink" aria-hidden="true"></span>
   </nav>
 
   <main id="main" tabindex="-1">
@@ -41,32 +40,24 @@
 
     <section class="tab-panel" id="tab-services" role="tabpanel" aria-label="Services">
       <div class="toolbar">
-        <input type="search" id="svc-filter" placeholder="Find a service" aria-label="Find a service">
-        <div class="seg" id="svc-types" role="group" aria-label="Service type"></div>
+        <input type="search" id="svc-filter" placeholder="Find a service, an entity or a word" aria-label="Find a service">
+        <div role="group" id="svc-types" aria-label="Service type"></div>
       </div>
       <div id="services-list"></div>
     </section>
 
     <section class="tab-panel" id="tab-relationships" role="tabpanel" aria-label="Relationships">
-      <div class="legend">
-        <span><svg viewBox="0 0 36 8" aria-hidden="true"><path class="k-order" d="M1 4H34"/></svg>Order: B runs after A completes</span>
-        <span><svg viewBox="0 0 36 8" aria-hidden="true"><path class="k-condition" d="M1 4H34"/></svg>Condition: B runs if A's result passes a test</span>
-        <span class="hint">Point at a service or a link to follow it</span>
-      </div>
-      <div class="sheet graph-wrap" id="graph"></div>
+      <div class="graph" id="graph"></div>
       <div id="relationships-list"></div>
     </section>
 
     <section class="tab-panel" id="tab-apps" role="tabpanel" aria-label="Apps">
       <div id="apps-home">
         <div class="apps-head">
-          <div>
-            <h2>Apps</h2>
-            <p class="apps-dir">Atlas working directory <code id="workdir">…</code> <button class="link" id="workdir-change">Change</button></p>
-          </div>
+          <p class="apps-dir"><i data-lucide="folder"></i><code id="workdir">…</code> <a href="#" id="workdir-change">Change</a></p>
           <div class="apps-actions">
-            <button class="btn quiet" id="app-import" data-icon="folder-open">Open an .iot file</button>
-            <button class="btn" id="app-new" data-icon="plus">New app</button>
+            <button class="secondary" id="app-import"><i data-lucide="folder-open"></i>Open .iot</button>
+            <button id="app-new"><i data-lucide="plus"></i>New app</button>
             <input type="file" id="app-import-file" accept=".iot,application/json" hidden>
           </div>
         </div>
@@ -75,16 +66,18 @@
 
       <div class="editor" id="editor" hidden>
         <header class="ed-bar">
-          <button class="btn quiet small" id="ed-close" data-icon="arrow-left" title="Leave the editor and go back to the list of apps">Exit</button>
-          <label class="ed-name"><span class="sr">App name</span><input id="ed-name" spellcheck="false" autocomplete="off"></label>
+          <button class="secondary sm" id="ed-close" data-tooltip="Back to the apps" data-placement="bottom"><i data-lucide="arrow-left"></i></button>
+          <input id="ed-name" class="ed-name" aria-label="App name" spellcheck="false" autocomplete="off">
           <span class="ed-file" id="ed-file"></span>
-          <span class="ed-spacer"></span>
-          <button class="btn quiet small icon-only" id="ed-clear" data-icon="eraser" title="Clear: remove every block but Start" aria-label="Clear"></button>
-          <button class="btn quiet small icon-only" id="ed-export" data-icon="download" title="Export: download this app as an .iot file" aria-label="Export"></button>
-          <button class="btn quiet small" id="ed-saveas" data-icon="save-as" title="Save a copy with another name or folder">Save as</button>
-          <button class="btn quiet small icon-only" id="ed-save" data-icon="save" title="Save (Ctrl+S)" aria-label="Save"></button>
-          <button class="btn quiet small" id="ed-run" title="Run this app now">Activate</button>
-          <button class="btn small" id="ed-finalize" data-icon="check" title="Check the app, save it in the working directory and add it to the Apps list">Finalize</button>
+          <span class="spacer"></span>
+          <div role="group" class="ed-tools">
+            <button class="secondary sm" id="ed-clear" data-tooltip="Remove every block but Start" data-placement="bottom" aria-label="Clear"><i data-lucide="eraser"></i></button>
+            <button class="secondary sm" id="ed-export" data-tooltip="Download as .iot" data-placement="bottom" aria-label="Export"><i data-lucide="download"></i></button>
+            <button class="secondary sm" id="ed-saveas" data-tooltip="Save a copy" data-placement="bottom" aria-label="Save as"><i data-lucide="copy-plus"></i></button>
+            <button class="secondary sm" id="ed-save" data-tooltip="Save (Ctrl+S)" data-placement="bottom" aria-label="Save"><i data-lucide="save"></i></button>
+          </div>
+          <button class="ok sm" id="ed-run"><i data-lucide="play"></i>Activate</button>
+          <button class="sm" id="ed-finalize" data-tooltip="Check, save in the working directory and list it" data-placement="bottom"><i data-lucide="circle-check"></i>Finalize</button>
         </header>
         <aside class="ed-palette" id="palette" aria-label="Blocks"></aside>
         <div class="ed-canvas" id="canvas" tabindex="0" aria-label="App canvas">
@@ -92,13 +85,13 @@
             <svg class="ed-edges" id="edges" aria-hidden="true"></svg>
             <div id="nodes"></div>
           </div>
-          <div class="ed-zoom">
-            <button id="zoom-out" data-icon="minus" title="Zoom out" aria-label="Zoom out"></button>
+          <div class="ed-zoom" role="group">
+            <button class="secondary sm" id="zoom-out" aria-label="Zoom out"><i data-lucide="minus"></i></button>
             <span id="zoom-level">100%</span>
-            <button id="zoom-in" data-icon="plus" title="Zoom in" aria-label="Zoom in"></button>
-            <button id="zoom-fit" data-icon="fit" title="Fit the app in view" aria-label="Fit the app in view"></button>
+            <button class="secondary sm" id="zoom-in" aria-label="Zoom in"><i data-lucide="plus"></i></button>
+            <button class="secondary sm" id="zoom-fit" aria-label="Fit the app in view"><i data-lucide="scan"></i></button>
           </div>
-          <p class="ed-hint" id="ed-hint">Drag blocks from the left. Drag from a dot at the bottom of a block to another block to connect them.</p>
+          <p class="ed-hint" id="ed-hint">Drag blocks from the left. Drag from the dot under a block to another block to link them.</p>
         </div>
         <aside class="ed-inspector" id="inspector" aria-label="Properties"></aside>
       </div>
@@ -106,13 +99,13 @@
   </main>
 
   <footer class="dock">
-    <section class="pane" aria-label="App status">
-      <header class="pane-head"><h2>Running apps</h2>
-        <button class="btn quiet small icon-only" id="runs-clear" data-icon="eraser" title="Remove the apps that are no longer active" aria-label="Remove the apps that are no longer active" hidden></button></header>
-      <div class="pane-body" id="status-body"><p class="pane-empty">No app has run since the IDE started</p></div>
+    <section aria-label="Running apps">
+      <header><h2>Running apps</h2>
+        <button class="secondary sm" id="runs-clear" data-tooltip="Remove the apps that ended" data-placement="left" aria-label="Remove the apps that ended" hidden><i data-lucide="eraser"></i></button></header>
+      <div class="dock-body" id="status-body"><p class="empty-line">Nothing has run yet</p></div>
     </section>
-    <section class="pane" aria-label="Console">
-      <header class="pane-head">
+    <section aria-label="Console">
+      <header>
         <h2>Console</h2>
         <select id="console-source" aria-label="Show messages from">
           <option value="">Everything</option>
@@ -120,50 +113,54 @@
           <option value="call">Service calls</option>
           <option value="app">Apps</option>
         </select>
-        <button class="btn quiet small icon-only" id="console-clear" data-icon="eraser" title="Clear the console" aria-label="Clear the console"></button>
+        <button class="secondary sm" id="console-clear" data-tooltip="Clear the console" data-placement="left" aria-label="Clear the console"><i data-lucide="eraser"></i></button>
       </header>
-      <div class="pane-body console" id="console" role="log" aria-live="polite"></div>
+      <div class="dock-body console" id="console" role="log" aria-live="polite"></div>
     </section>
   </footer>
 
-  <div class="freeze" id="freeze" role="dialog" aria-modal="true" aria-labelledby="freeze-title" aria-describedby="freeze-sub">
-    <div class="freeze-card">
+  <!-- startup scan: the IDE opens once every thing has repeated its tweet cycle -->
+  <dialog id="freeze" aria-labelledby="freeze-title" aria-describedby="freeze-sub">
+    <article tabindex="-1" autofocus>
       <div class="acq">
-        <div class="ring-wrap" aria-hidden="true">
-          <span class="radar-sweep"></span>
-          <svg class="ring" id="ring" viewBox="0 0 200 200"></svg>
+        <div class="radar" aria-hidden="true">
+          <span class="sweep" id="sweep"></span>
+          <svg id="ring" viewBox="0 0 200 200"></svg>
         </div>
-        <div class="acq-text">
-          <h1 id="freeze-title">Listening to the smart space</h1>
-          <p id="freeze-sub">Every Atlas thing repeats the same cycle of tweets. The IDE opens once it has heard each cycle twice.</p>
+        <div>
+          <small class="eyebrow" id="freeze-space">Atlas smart space</small>
+          <h2 id="freeze-title">Listening</h2>
+          <p id="freeze-sub">Waiting for the first tweet.</p>
+          <p class="why"><i data-lucide="info"></i><span><b>Why twice?</b> Atlas things repeat their tweets in a loop, and UDP multicast can drop some on WiFi. A second loop with nothing new means nothing was missed, then the IDE opens on its own.</span></p>
         </div>
       </div>
       <dl class="tally" id="tally" aria-label="Distinct tweets heard, by Tweet Type"></dl>
-      <div id="scan-things" class="scan-things"></div>
-      <details class="last-tweet" id="last-tweet" open>
-        <summary><span class="lt-title">Last tweet received</span><span class="lt-meta" id="last-tweet-meta">waiting for the first tweet</span></summary>
+      <div class="scan-things" id="scan-things"></div>
+      <div class="last-tweet">
+        <div class="lt-head"><span>Last tweet</span><span id="last-tweet-meta">waiting</span></div>
         <pre id="last-tweet-body"></pre>
-        <p class="lt-note" id="last-tweet-note" hidden>Not valid JSON as sent: Atlas builds tweets by joining strings, so a value with quotes breaks it. Shown one field per line.</p>
-      </details>
-      <p class="scan-note">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>
-        <span><b>Why two cycles.</b> Atlas sends its tweets by UDP multicast, which does not confirm delivery: on WiFi a tweet can get lost.
-        A thing counts as known only when it repeats a whole cycle with nothing new.</span>
-      </p>
-      <div class="scan-foot">
-        <div class="timer"><div class="timer-bar"><div id="timer-fill"></div></div><span id="scan-elapsed"></span></div>
-        <button class="btn quiet" id="freeze-cancel" hidden>Cancel scan</button>
-        <div class="freeze-actions" id="freeze-actions" hidden>
-          <button class="btn quiet" id="freeze-rescan">Scan again</button>
-          <button class="btn" id="freeze-continue">Open the IDE</button>
-        </div>
+        <small id="last-tweet-note" hidden>Not valid JSON as sent: Atlas joins strings to build tweets, so a value with quotes breaks it. Shown one field per line.</small>
       </div>
-    </div>
-  </div>
+      <footer>
+        <progress id="timer" value="0" max="100"></progress>
+        <small id="scan-elapsed"></small>
+        <button class="secondary" id="freeze-cancel" hidden>Cancel scan</button>
+        <span id="freeze-actions" hidden>
+          <button class="secondary" id="freeze-rescan">Scan again</button>
+          <button id="freeze-continue">Open the IDE</button>
+        </span>
+      </footer>
+    </article>
+  </dialog>
 
-  <dialog class="dlg" id="dlg"></dialog>
+  <dialog id="dlg"></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="vendor/lucide.min.js"></script>
+  <script src="vendor/motion.js"></script>
+  <script src="vendor/dagre.min.js"></script>
+  <script src="vendor/panzoom.min.js"></script>
+  <script src="vendor/interact.min.js"></script>
   <script src="app.js"></script>
   <script src="editor.js"></script>
 </body>

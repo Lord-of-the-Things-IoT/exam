@@ -1,0 +1,8 @@
+Libraries used by the IDE, copied here so it works offline. Each is free software:
+
+pico.amber.min.css   Pico CSS 2.0.6             MIT    https://picocss.com
+motion.js            Motion 11.11.13            MIT    https://motion.dev
+lucide.min.js        Lucide 0.460.0             ISC    https://lucide.dev
+dagre.min.js         dagre 0.8.5                MIT    https://github.com/dagrejs/dagre  (places the relationships graph)
+panzoom.min.js       @panzoom/panzoom 4.5.1     MIT    https://github.com/timmywil/panzoom
+interact.min.js      interact.js 1.10.27        MIT    https://interactjs.io

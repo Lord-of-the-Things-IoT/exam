@@ -91,7 +91,7 @@ class IDE:
         try:
             thing, svc = self.space.find_service(thing_id, service)
         except KeyError:
-            raise ValueError(f"unknown service {thing_id}.{service}")
+            raise ValueError(f"Unknown service {thing_id}.{service}")
         if len(args) != len(svc["inputs"]):
             raise ValueError(f"{service} needs {len(svc['inputs'])} input(s), got {len(args)}")
         args = [int(a) if svc["inputs"][i]["type"] == "int" else a for i, a in enumerate(args)]
@@ -102,11 +102,11 @@ class IDE:
             try:
                 result, _ = atlas.call_service(thing["ip"], thing_id, thing["space"], service, args)
             except atlas.AtlasCallError as e:
-                self.space.add_event("error", "call", f"{label} failed: {e}")
+                self.space.add_event("error", "call", f"{label} failed ({e})")
                 raise
         ms = round((time.time() - t0) * 1000)
         shown = "void" if result is None else result
-        self.space.add_event("ok", "call", f"{label} -> {shown}  ({ms} ms)")
+        self.space.add_event("ok", "call", f"{label} -> {shown} ({ms} ms)")
         return {"result": result, "ms": ms}
 
 
@@ -189,16 +189,16 @@ def make_handler(ide):
                     if url.path == "/api/apps/save":
                         folder, file = ide.apps.save(body.get("app"), body.get("file"), body.get("folder"),
                                                      bool(body.get("overwrite")))
-                        ide.space.add_event("ok", "app", f"Saved {body['app']['name']} as {os.path.join(folder, file)}")
+                        ide.space.add_event("ok", "app", f"Saved {os.path.join(folder, file)}")
                         self.send_json(200, {"ok": True, "folder": folder, "file": file,
                                              "in_workdir": folder == ide.apps.workdir})
                     elif url.path == "/api/apps/delete":
                         ide.apps.delete(body.get("file", ""))
-                        ide.space.add_event("info", "app", f"Deleted {body.get('file')} from the working directory")
+                        ide.space.add_event("info", "app", f"Deleted {body.get('file')}")
                         self.send_json(200, {"ok": True})
                     else:
                         path = ide.apps.set_workdir(body.get("path", ""))
-                        ide.space.add_event("info", "app", f"Atlas working directory: {path}")
+                        ide.space.add_event("info", "app", f"Working folder is now {path}")
                         self.send_json(200, {"ok": True, "workdir": path})
                 except apps.AppError as e:
                     self.send_json(400, {"ok": False, "error": str(e)})

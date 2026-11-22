@@ -79,10 +79,10 @@ def call_service(ip, thing_id, space_id, service, args, timeout=CALL_TIMEOUT_S):
                     break
                 chunks.append(chunk)
     except OSError as e:
-        raise AtlasCallError(f"cannot reach {thing_id} at {ip}:{API_PORT} ({e})") from e
+        raise AtlasCallError(f"Can't reach {thing_id} at {ip}:{API_PORT} ({e})") from e
     raw = b"".join(chunks).decode(errors="replace").strip()
     if not raw:
-        raise AtlasCallError(f"no reply from {thing_id} ({ip}:{API_PORT})")
+        raise AtlasCallError(f"No reply from {thing_id} ({ip}:{API_PORT})")
     reply = parse_tweet(raw)
     if reply.get("Status") != "Successful":
         raise AtlasCallError(reply.get("Status Description") or reply.get("Status") or raw)

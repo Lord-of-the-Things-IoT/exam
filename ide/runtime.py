@@ -96,7 +96,7 @@ def parse_expr(text):
             while True:
                 a = take()
                 if not a or not re.fullmatch(r"-?\d+", a):
-                    raise AppProblem(f"{name}: the inputs are whole numbers")
+                    raise AppProblem(f"{name}: inputs must be whole numbers")
                 args.append(int(a))
                 if peek() == ",":
                     take()
@@ -168,14 +168,14 @@ class Runner:
         links = {(e.get("from"), e.get("port")): e.get("to") for e in app.get("edges", [])}
         starts = [n for n in nodes.values() if n.get("type") == "start"]
         if len(starts) != 1:
-            raise AppProblem("an app has exactly one Start block")
+            raise AppProblem("An app needs exactly one Start block")
         for n in nodes.values():
             kind = n.get("type")
             if kind == "service":
                 try:
                     _, svc = self.resolve(n.get("thing"), n.get("service"))
                 except KeyError:
-                    raise AppProblem(f"{n.get('service')} is not offered by any thing in the space")
+                    raise AppProblem(f"No thing offers {n.get('service')}")
                 args = n.get("args") or []
                 if len(args) != len(svc["inputs"]) or any(not re.fullmatch(r"-?\d+", str(a)) for a in args):
                     raise AppProblem(f"{n.get('service')}: every input needs a whole number")
@@ -185,7 +185,7 @@ class Runner:
                     try:
                         _, svc = self.resolve(thing, name)
                     except KeyError:
-                        raise AppProblem(f"{name} is not offered by any thing in the space")
+                        raise AppProblem(f"No thing offers {name}")
                     if svc["output"] == "void":
                         raise AppProblem(f"{name} returns no value to compare")
             elif kind == "wait":
@@ -193,9 +193,9 @@ class Runner:
                     if float(n.get("seconds")) < 0:
                         raise ValueError
                 except (TypeError, ValueError):
-                    raise AppProblem("a Wait block needs a number of seconds")
+                    raise AppProblem("A Wait block needs a number of seconds")
         if (starts[0]["id"], "next") not in links:
-            raise AppProblem("Start is not linked to any block")
+            raise AppProblem("Start isn't linked to any block")
         return nodes, links, starts[0]["id"]
 
     def activate(self, app, file=None):
@@ -213,7 +213,7 @@ class Runner:
         run.thread = threading.Thread(target=self._run, args=(run, nodes, links, start),
                                       name=f"app-{name}", daemon=True)
         run.thread.start()
-        self.log("ok", "app", f"{name}: activated")
+        self.log("ok", "app", f"{name} is active")
         return run.view()
 
     def stop(self, rid):
@@ -222,9 +222,9 @@ class Runner:
         if not run:
             raise AppProblem("unknown run")
         if run.status != "active":
-            raise AppProblem(f"{run.name} is {run.status}: only an active app can be stopped")
+            raise AppProblem(f"{run.name} is {run.status}, only active apps can be stopped")
         run.stop.set()
-        run.detail = "stopping after the current block"
+        run.detail = "stopping after this block"
         return run.view()
 
     def forget_finished(self):
@@ -255,13 +255,13 @@ class Runner:
     def _run(self, run, nodes, links, current):
         def finish(status, detail):
             run.status, run.detail, run.ended, run.node = status, detail, time.time(), None
-            self.log({"completed": "ok", "stopped": "info"}.get(status, "error"), "app", f"{run.name}: {status}, {detail}")
+            self.log({"completed": "ok", "stopped": "info"}.get(status, "error"), "app", f"{run.name} {status}: {detail}")
 
         try:
             current = links.get((current, "next"))
             while current is not None:
                 if run.stop.is_set():
-                    return finish("stopped", "stopped by the developer")
+                    return finish("stopped", "stopped by you")
                 node = nodes.get(current)
                 if node is None:
                     return finish("failed", "a link points to a missing block")
@@ -276,7 +276,7 @@ class Runner:
                         result = self.call(tid, node["service"], args)
                     except Exception as e:   # the order-based link is followed only on success
                         run.values[current] = "failed"
-                        return finish("failed", f"{label} failed: {e}")
+                        return finish("failed", f"{label} failed ({e})")
                     run.values[current] = "done" if result is None else str(result)
                     run.detail = f"{label} -> {'void' if result is None else result}"
                     self.log("info", "app", f"{run.name}: {run.detail}")
@@ -287,7 +287,7 @@ class Runner:
                         outcome = self._evaluate(run, node["_ast"], shown)
                     except Exception as e:
                         run.values[current] = "failed"
-                        return finish("failed", f"condition {node.get('expr')!r} failed: {e}")
+                        return finish("failed", f"condition {node.get('expr')!r} failed ({e})")
                     port = "true" if outcome else "false"
                     run.values[current] = port
                     run.detail = f"{node.get('expr')} is {port} ({', '.join(shown)})"
@@ -298,10 +298,10 @@ class Runner:
                     run.detail = f"waiting {secs:g} s"
                     run.values[current] = f"{secs:g} s"
                     if run.stop.wait(secs):
-                        return finish("stopped", "stopped by the developer")
+                        return finish("stopped", "stopped by you")
                     current = links.get((current, "next"))
                 else:
                     current = links.get((current, "next"))
-            finish("completed", "ended by itself: the last block has no link to follow")
+            finish("completed", "last block reached, nothing to follow")
         except Exception as e:   # never leave a run "active" because of a bug
-            finish("failed", f"unexpected error: {e}")
+            finish("failed", f"unexpected error ({e})")

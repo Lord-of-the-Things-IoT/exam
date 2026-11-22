@@ -30,18 +30,18 @@ def iot_filename(name):
     if not name:
         raise AppError("Write a file name")
     if not FILE_RE.match(name) or ".." in name:
-        raise AppError("A file name uses letters, digits, '.', '_' and '-' only, up to 64 characters")
+        raise AppError("File names can use letters, digits, '.', '_' and '-' (max 64)")
     return name if name.endswith(".iot") else name + ".iot"
 
 
 def check_app(app):
     """Raises AppError if the document is not an app the IDE can open."""
     if not isinstance(app, dict) or app.get("format") != APP_FORMAT:
-        raise AppError("This is not an Atlas IoT app (missing \"format\": \"atlas-iot-app\")")
+        raise AppError("Not an Atlas IoT app (no \"format\": \"atlas-iot-app\")")
     if not NAME_RE.match(str(app.get("name", ""))):
-        raise AppError("The app name must start with a letter and use letters, digits, '_' and '-' only, up to 32 characters")
+        raise AppError("App names start with a letter, then letters, digits, '_' or '-' (max 32)")
     if not isinstance(app.get("nodes"), list) or not isinstance(app.get("edges"), list):
-        raise AppError("The app has no nodes or edges")
+        raise AppError("The app has no blocks or links")
 
 
 class AppStore:
@@ -66,7 +66,7 @@ class AppStore:
         try:
             os.makedirs(path, exist_ok=True)
         except OSError as e:
-            raise AppError(f"Cannot use {path}: {e.strerror}") from e
+            raise AppError(f"Can't use {path} ({e.strerror})") from e
         self.workdir = path
         data = self._settings()
         data["workdir"] = path
@@ -107,7 +107,7 @@ class AppStore:
             with open(self._path(file)) as f:
                 app = json.load(f)
         except FileNotFoundError as e:
-            raise AppError(f"{file} is not in the working directory any more") from e
+            raise AppError(f"{file} is no longer in the working folder") from e
         except ValueError as e:
             raise AppError(f"{file} is not valid JSON") from e
         check_app(app)
@@ -123,7 +123,7 @@ class AppStore:
         name = iot_filename(file or app["name"])
         folder = os.path.abspath(os.path.expanduser(folder)) if folder else self.workdir
         if not os.path.isdir(folder):
-            raise AppError(f"The folder {folder} does not exist")
+            raise AppError(f"Folder {folder} does not exist")
         path = os.path.join(folder, name)
         if os.path.exists(path) and not overwrite:
             raise AppError(f"{name} already exists in {folder}")
@@ -140,4 +140,4 @@ class AppStore:
         try:
             os.remove(self._path(file))
         except FileNotFoundError as e:
-            raise AppError(f"{file} is not in the working directory any more") from e
+            raise AppError(f"{file} is no longer in the working folder") from e

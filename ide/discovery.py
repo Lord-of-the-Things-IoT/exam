@@ -80,21 +80,21 @@ class Space:
             with open(self.settings_file, "w") as f:
                 json.dump(data, f, indent=2)
         except OSError as e:
-            self.log("warn", f"Cannot save the addresses in {os.path.basename(self.settings_file)}: {e}")
+            self.log("warn", f"Couldn't save addresses to {os.path.basename(self.settings_file)} ({e})")
 
     def set_address(self, thing_id, ip):
         """Sets (or clears, with an empty ip) the address of a thing by hand."""
         ip = (ip or "").strip()
         if ip and not usable_ip(ip):
-            raise ValueError(f"{ip} is not a valid IPv4 or IPv6 address of a remote host")
+            raise ValueError(f"{ip} is not a valid remote IPv4 or IPv6 address")
         with self.lock:
             if ip:
                 self.overrides[thing_id] = ip
             else:
                 self.overrides.pop(thing_id, None)
         self._save_overrides()
-        self.log("info", f"{thing_id}: address set by hand to {ip}" if ip else
-                 f"{thing_id}: address set by hand removed, using the detected one")
+        self.log("info", f"{thing_id} address set to {ip}" if ip else
+                 f"{thing_id} address reset, using the detected one")
 
     def _address(self, t):
         """(ip, source) actually used to reach a thing."""
@@ -124,7 +124,7 @@ class Space:
             self.last_new_thing = self.started
             self.ready_at = None
             self.ready_reason = ""
-        self.log("info", "Scanning the smart space: listening to Atlas tweets on "
+        self.log("info", "Listening for Atlas tweets on "
                          f"{atlas.MULTICAST_GROUP}:{atlas.MULTICAST_PORT}")
 
     def cancel_scan(self):
@@ -135,7 +135,7 @@ class Space:
             for k, v in self._previous.items():
                 setattr(self, k, v)
             self._previous = None
-        self.log("info", "Scan cancelled: back to what the IDE knew before")
+        self.log("info", "Scan cancelled, back to the previous state")
         return True
 
     def log(self, level, text):
@@ -246,19 +246,19 @@ class Space:
                     seen.append(fields)
                     new_kind = len(seen) == 1
         if new_thing:
-            self.log("ok", f"New thing {thing_id} heard from {ip}")
+            self.log("ok", f"Found {thing_id} at {ip}")
         if kind == "Identity_Language" and not usable_ip(tweet.get("IP", "")) and not t.get("_ip_noted"):
             t["_ip_noted"] = True
-            self.log("info", f"{thing_id} tweets address {tweet.get('IP') or '(none)'}: "
-                             f"using the address its tweets come from, {ip}")
+            self.log("info", f"{thing_id} tweets address {tweet.get('IP') or '(none)'}, "
+                             f"using {ip} (where its tweets come from)")
         if twice:
-            self.log("warn", f"{thing_id}: the same {kind} tweet arrived twice in a row (duplicated on the network)")
+            self.log("warn", f"{thing_id} sent the same {kind} tweet twice in a row")
         if new_kind:
-            self.log("info", f"{thing_id}: new tweet type {kind}, shown in the Things tab")
+            self.log("info", f"{thing_id} sent a new tweet type, {kind} (see Things)")
         if completed:
-            self.log("ok", f"{thing_id}: full tweet cycle heard twice, nothing missing")
+            self.log("ok", f"{thing_id} confirmed (full loop heard twice)")
         if late:
-            self.log("warn", f"{thing_id}: a {kind} tweet arrived after the scan (lost earlier on the network)")
+            self.log("warn", f"{thing_id} sent a late {kind} tweet (lost earlier?)")
 
     @staticmethod
     def _consistent(t):
@@ -297,9 +297,9 @@ class Space:
             else:
                 return "ready", self.ready_reason
         messages = {
-            "complete": ("ok", "Scan completed: every thing has repeated its tweet cycle with nothing missing"),
-            "timeout-partial": ("warn", "Scan timeout: some things did not complete their tweet cycle"),
-            "timeout-empty": ("warn", "Scan timeout: no Atlas thing heard. Is Atlas running?"),
+            "complete": ("ok", "Scan done, every thing confirmed"),
+            "timeout-partial": ("warn", "Scan timed out, some things are not confirmed"),
+            "timeout-empty": ("warn", "Scan timed out, no things heard. Is Atlas running?"),
         }
         self.log(*messages[reason])
         return "ready", reason
@@ -383,7 +383,7 @@ def listen(space, stop=None):
         try:
             space.on_tweet(data, ip)
         except Exception as e:  # a malformed tweet must not stop discovery
-            space.log("warn", f"Ignored a malformed tweet from {ip}: {e}")
+            space.log("warn", f"Ignored a bad tweet from {ip} ({e})")
 
 
 def start(space):

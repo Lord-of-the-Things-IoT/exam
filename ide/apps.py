@@ -15,6 +15,7 @@ import time
 
 APP_FORMAT = "atlas-iot-app"
 APP_VERSION = 1
+# App name: a letter first, then letters, digits, '_' or '-'; 32 characters at most.
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 DEFAULT_WORKDIR = os.path.join(os.path.expanduser("~"), "AtlasApps")
@@ -89,7 +90,11 @@ class AppStore:
             if not file.endswith(".iot"):
                 continue
             path = os.path.join(self.workdir, file)
-            entry = {"file": file, "modified": os.path.getmtime(path)}
+            try:
+                modified = os.path.getmtime(path)
+            except OSError:  # the file vanished
+                continue
+            entry = {"file": file, "modified": modified}
             try:
                 with open(path) as f:
                     app = json.load(f)

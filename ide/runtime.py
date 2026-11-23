@@ -18,7 +18,8 @@ import threading
 import time
 
 # ---------------------------------------------------------------- condition language
-# Same grammar as the editor (web/editor.js):
+# The only parser of conditions: the editor asks the server to check a text (/api/check).
+# Grammar:
 #   expr := or ; or := and (OR and)* ; and := not (AND not)* ; not := NOT not | atom
 #   atom := "(" expr ")" | call op number ; call := [Thing "."] Service "(" [int ("," int)*] ")"
 #   op   := < <= > >= == !=     (AND OR NOT can also be written && || !)
@@ -116,6 +117,11 @@ def parse_expr(text):
     if i < len(toks):
         raise AppProblem(f'unexpected "{toks[i]}"')
     return ast
+
+
+def check_expr(text):
+    """The service calls (thing or None, service, args) of a condition text; AppProblem if it is wrong."""
+    return calls_in(parse_expr(text))
 
 
 def calls_in(ast):

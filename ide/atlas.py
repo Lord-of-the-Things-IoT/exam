@@ -48,7 +48,8 @@ def parse_api(api):
             parts = [p.strip().strip('"') for p in item.split(",")]
             inputs.append((parts[0], parts[1] if len(parts) > 1 else "int"))
     out = m.group(2).strip()
-    output = "void" if out == "NULL" else ([p.strip() for p in out.split(",")] + ["int"])[1]
+    parts = [p.strip() for p in out.split(",")]
+    output = "void" if out == "NULL" else (parts[1] if len(parts) > 1 else "int")
     return inputs, output
 
 

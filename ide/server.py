@@ -7,8 +7,9 @@ Runs the discovery thread and serves the IDE (web/) plus a small JSON API:
     GET  /api/events?since=N   console events after id N
     POST /api/rescan           forget everything and scan the smart space again
     POST /api/rescan/cancel    stop a rescan and go back to what the IDE knew before
+    POST /api/check            {"expr"}: check a Condition text, list the service calls it contains
     POST /api/call             {"thing", "service", "args"}: call one service (test from the Services tab)
-    POST /api/address          {"thing", "ip"}: set the address of a thing by hand ("" goes back to the detected one)
+    POST /api/address          {"thing", "ip"}: set the address of a thing by hand, kept while the IDE runs ("" goes back to the detected one)
     GET  /api/apps             the .iot apps of the Atlas working directory
     GET  /api/apps/read?file=  one app
     POST /api/apps/save        {"app", "file", "folder", "overwrite"}: save an app (".iot" added when missing)
@@ -23,7 +24,7 @@ Usage:
     python3 ide/server.py                  # then open http://localhost:8000
     python3 ide/server.py --port 8080 --scan-timeout 120
     python3 ide/server.py --thing-ip RPi_LOTT=192.168.8.135
-Only the Python standard library is used.
+Only the Python standard library is used, so there is nothing to install: a plain python3 runs it on any machine.
 """
 import argparse
 import json
@@ -41,6 +42,7 @@ import discovery
 import runtime
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+# Local file with the last Atlas working directory (not committed: it is in .gitignore).
 SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ide_settings.json")
 
 
@@ -60,14 +62,14 @@ class IDE:
     def __init__(self, port, scan_timeout, addresses=None, workdir=None):
         self.port = port
         self.apps = apps.AppStore(SETTINGS_FILE, workdir)
-        self.space = discovery.Space(timeout_s=scan_timeout, settings_file=SETTINGS_FILE, overrides=addresses)
+        self.space = discovery.Space(timeout_s=scan_timeout, overrides=addresses)
         self.started = time.time()
         self.call_locks = {}  # one call at a time per thing: Atlas serves calls one by one
         self.runner = runtime.Runner(self.app_call, self.resolve, self.space.add_event)
 
     def resolve(self, thing, name):
         """(thing id, service) for "Service" or "Thing.Service"; KeyError if unknown or ambiguous."""
-        found = [(s["thing"], s) for s in self.space.snapshot()["services"]
+        found = [(s["thing"], s) for s in self.space.app_services()
                  if s["name"] == name and (not thing or s["thing"] == thing)]
         if len(found) != 1:
             raise KeyError(name)
@@ -110,125 +112,134 @@ class IDE:
         return {"result": result, "ms": ms}
 
 
-def make_handler(ide):
-    class Handler(SimpleHTTPRequestHandler):
-        def __init__(self, *a, **kw):
-            super().__init__(*a, directory=WEB_DIR, **kw)
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=WEB_DIR, **kw)
 
-        def send_json(self, code, body):
-            data = json.dumps(body).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(data)
+    def send_json(self, code, body):
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
 
-        def end_headers(self):
-            if not self.path.startswith("/api/"):
-                self.send_header("Cache-Control", "no-cache")
-            super().end_headers()
+    def end_headers(self):
+        if not self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
 
-        def read_json(self):
-            length = int(self.headers.get("Content-Length") or 0)
+    def read_json(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            return json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            return None
+
+    def do_GET(self):
+        ide = self.server.ide
+        url = urlparse(self.path)
+        if url.path == "/api/state":
+            self.send_json(200, dict(ide.space.snapshot(), meta=ide.meta(), runs=ide.runner.list()))
+        elif url.path == "/api/runs":
+            self.send_json(200, {"runs": ide.runner.list()})
+        elif url.path == "/api/apps":
+            self.send_json(200, ide.apps.list())
+        elif url.path == "/api/apps/read":
             try:
-                return json.loads(self.rfile.read(length) or b"{}")
-            except ValueError:
-                return None
+                self.send_json(200, {"app": ide.apps.read(parse_qs(url.query).get("file", [""])[0])})
+            except apps.AppError as e:
+                self.send_json(404, {"ok": False, "error": str(e)})
+        elif url.path == "/api/events":
+            since = int(parse_qs(url.query).get("since", ["0"])[0] or 0)
+            self.send_json(200, {"events": ide.space.events_since(since)})
+        elif url.path.startswith("/api/"):
+            self.send_json(404, {"error": "unknown endpoint"})
+        else:
+            super().do_GET()
 
-        def do_GET(self):
-            url = urlparse(self.path)
-            if url.path == "/api/state":
-                self.send_json(200, dict(ide.space.snapshot(), meta=ide.meta(), runs=ide.runner.list()))
-            elif url.path == "/api/runs":
-                self.send_json(200, {"runs": ide.runner.list()})
-            elif url.path == "/api/apps":
-                self.send_json(200, ide.apps.list())
-            elif url.path == "/api/apps/read":
-                try:
-                    self.send_json(200, {"app": ide.apps.read(parse_qs(url.query).get("file", [""])[0])})
-                except apps.AppError as e:
-                    self.send_json(404, {"ok": False, "error": str(e)})
-            elif url.path == "/api/events":
-                since = int(parse_qs(url.query).get("since", ["0"])[0] or 0)
-                self.send_json(200, {"events": ide.space.events_since(since)})
-            elif url.path.startswith("/api/"):
-                self.send_json(404, {"error": "unknown endpoint"})
-            else:
-                super().do_GET()
-
-        def do_POST(self):
-            url = urlparse(self.path)
-            if url.path == "/api/rescan/cancel":
-                ok = ide.space.cancel_scan()
-                self.send_json(200 if ok else 409, {"ok": ok} if ok else {"ok": False, "error": "no rescan to cancel"})
-            elif url.path == "/api/rescan":
-                ide.space.reset()
-                self.send_json(200, {"ok": True})
-            elif url.path in ("/api/apps/activate", "/api/runs/stop", "/api/runs/clear"):
-                body = self.read_json()
-                if not isinstance(body, dict):
-                    return self.send_json(400, {"ok": False, "error": "invalid JSON"})
-                try:
-                    if url.path == "/api/apps/activate":
-                        app = body.get("app") or ide.apps.read(body.get("file", ""))
-                        run = ide.runner.activate(app, body.get("file"))
-                        self.send_json(200, {"ok": True, "run": run})
-                    elif url.path == "/api/runs/stop":
-                        self.send_json(200, {"ok": True, "run": ide.runner.stop(body.get("id", ""))})
-                    else:
-                        ide.runner.forget_finished()
-                        self.send_json(200, {"ok": True})
-                except (apps.AppError, runtime.AppProblem) as e:
-                    self.send_json(400, {"ok": False, "error": str(e)})
-            elif url.path in ("/api/apps/save", "/api/apps/delete", "/api/workdir"):
-                body = self.read_json()
-                if not isinstance(body, dict):
-                    return self.send_json(400, {"ok": False, "error": "invalid JSON"})
-                try:
-                    if url.path == "/api/apps/save":
-                        folder, file = ide.apps.save(body.get("app"), body.get("file"), body.get("folder"),
-                                                     bool(body.get("overwrite")))
-                        ide.space.add_event("ok", "app", f"Saved {os.path.join(folder, file)}")
-                        self.send_json(200, {"ok": True, "folder": folder, "file": file,
-                                             "in_workdir": folder == ide.apps.workdir})
-                    elif url.path == "/api/apps/delete":
-                        ide.apps.delete(body.get("file", ""))
-                        ide.space.add_event("info", "app", f"Deleted {body.get('file')}")
-                        self.send_json(200, {"ok": True})
-                    else:
-                        path = ide.apps.set_workdir(body.get("path", ""))
-                        ide.space.add_event("info", "app", f"Working folder is now {path}")
-                        self.send_json(200, {"ok": True, "workdir": path})
-                except apps.AppError as e:
-                    self.send_json(400, {"ok": False, "error": str(e)})
-            elif url.path == "/api/address":
-                body = self.read_json()
-                if not isinstance(body, dict) or not body.get("thing"):
-                    return self.send_json(400, {"ok": False, "error": "thing is required"})
-                try:
-                    ide.space.set_address(body["thing"], body.get("ip", ""))
+    def do_POST(self):
+        ide = self.server.ide
+        url = urlparse(self.path)
+        if url.path == "/api/rescan/cancel":
+            ok = ide.space.cancel_scan()
+            self.send_json(200 if ok else 409, {"ok": ok} if ok else {"ok": False, "error": "no rescan to cancel"})
+        elif url.path == "/api/rescan":
+            ide.space.reset()
+            self.send_json(200, {"ok": True})
+        elif url.path == "/api/check":
+            body = self.read_json()
+            if not isinstance(body, dict) or not isinstance(body.get("expr"), str):
+                return self.send_json(400, {"ok": False, "error": "expr must be a string"})
+            try:
+                calls = runtime.check_expr(body["expr"])
+                self.send_json(200, {"ok": True, "calls": [
+                    {"thing": t, "service": n, "args": a} for t, n, a in calls]})
+            except runtime.AppProblem as e:
+                self.send_json(200, {"ok": False, "error": str(e)})
+        elif url.path in ("/api/apps/activate", "/api/runs/stop", "/api/runs/clear"):
+            body = self.read_json()
+            if not isinstance(body, dict):
+                return self.send_json(400, {"ok": False, "error": "invalid JSON"})
+            try:
+                if url.path == "/api/apps/activate":
+                    app = body.get("app") or ide.apps.read(body.get("file", ""))
+                    run = ide.runner.activate(app, body.get("file"))
+                    self.send_json(200, {"ok": True, "run": run})
+                elif url.path == "/api/runs/stop":
+                    self.send_json(200, {"ok": True, "run": ide.runner.stop(body.get("id", ""))})
+                else:
+                    ide.runner.forget_finished()
                     self.send_json(200, {"ok": True})
-                except ValueError as e:
-                    self.send_json(400, {"ok": False, "error": str(e)})
-            elif url.path == "/api/call":
-                body = self.read_json()
-                if not isinstance(body, dict):
-                    return self.send_json(400, {"error": "invalid JSON"})
-                try:
-                    out = ide.call(body.get("thing", ""), body.get("service", ""), list(body.get("args") or []))
-                    self.send_json(200, dict(out, ok=True))
-                except ValueError as e:
-                    self.send_json(400, {"ok": False, "error": str(e)})
-                except atlas.AtlasCallError as e:
-                    self.send_json(502, {"ok": False, "error": str(e)})
-            else:
-                self.send_json(404, {"error": "unknown endpoint"})
+            except (apps.AppError, runtime.AppProblem) as e:
+                self.send_json(400, {"ok": False, "error": str(e)})
+        elif url.path in ("/api/apps/save", "/api/apps/delete", "/api/workdir"):
+            body = self.read_json()
+            if not isinstance(body, dict):
+                return self.send_json(400, {"ok": False, "error": "invalid JSON"})
+            try:
+                if url.path == "/api/apps/save":
+                    folder, file = ide.apps.save(body.get("app"), body.get("file"), body.get("folder"),
+                                                 bool(body.get("overwrite")))
+                    ide.space.add_event("ok", "app", f"Saved {os.path.join(folder, file)}")
+                    self.send_json(200, {"ok": True, "folder": folder, "file": file,
+                                         "in_workdir": folder == ide.apps.workdir})
+                elif url.path == "/api/apps/delete":
+                    ide.apps.delete(body.get("file", ""))
+                    ide.space.add_event("info", "app", f"Deleted {body.get('file')}")
+                    self.send_json(200, {"ok": True})
+                else:
+                    path = ide.apps.set_workdir(body.get("path", ""))
+                    ide.space.add_event("info", "app", f"Working folder is now {path}")
+                    self.send_json(200, {"ok": True, "workdir": path})
+            except apps.AppError as e:
+                self.send_json(400, {"ok": False, "error": str(e)})
+        elif url.path == "/api/address":
+            body = self.read_json()
+            if not isinstance(body, dict) or not body.get("thing"):
+                return self.send_json(400, {"ok": False, "error": "thing is required"})
+            try:
+                ide.space.set_address(body["thing"], body.get("ip", ""))
+                self.send_json(200, {"ok": True})
+            except ValueError as e:
+                self.send_json(400, {"ok": False, "error": str(e)})
+        elif url.path == "/api/call":
+            body = self.read_json()
+            if not isinstance(body, dict):
+                return self.send_json(400, {"error": "invalid JSON"})
+            try:
+                out = ide.call(body.get("thing", ""), body.get("service", ""), list(body.get("args") or []))
+                self.send_json(200, dict(out, ok=True))
+            except ValueError as e:
+                self.send_json(400, {"ok": False, "error": str(e)})
+            except atlas.AtlasCallError as e:
+                self.send_json(502, {"ok": False, "error": str(e)})
+        else:
+            self.send_json(404, {"error": "unknown endpoint"})
 
-        def log_message(self, fmt, *args):  # quiet: the UI polls every second
-            pass
-
-    return Handler
+    def log_message(self, fmt, *args):  # quiet: the UI polls every second
+        pass
 
 
 def main():
@@ -237,7 +248,7 @@ def main():
     p.add_argument("--scan-timeout", type=float, default=discovery.DEFAULT_TIMEOUT_S,
                    help="longest startup scan, in seconds (default %(default)s)")
     p.add_argument("--thing-ip", action="append", default=[], metavar="THING=IP",
-                   help="address of a thing, when the detected one is wrong (repeatable)")
+                   help="address of a thing, when the detected one is wrong; kept only while the IDE runs (repeatable)")
     p.add_argument("--apps-dir", help="Atlas working directory for the .iot apps (default: the last one used, "
                                       "or ~/AtlasApps)")
     args = p.parse_args()
@@ -250,7 +261,8 @@ def main():
         addresses[thing] = ip
     ide = IDE(args.port, args.scan_timeout, addresses, args.apps_dir)
     discovery.start(ide.space)
-    server = ThreadingHTTPServer(("0.0.0.0", args.port), make_handler(ide))
+    server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
+    server.ide = ide
     print(f"Atlas IoT App IDE on http://{local_ip()}:{args.port}  (and http://localhost:{args.port})")
     try:
         server.serve_forever()

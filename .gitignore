@@ -1,3 +1,4 @@
 __pycache__/
-# local settings of the IDE (addresses set by hand, working directory)
+# local settings of the IDE (the last working directory)
 ide/ide_settings.json
+.venv/

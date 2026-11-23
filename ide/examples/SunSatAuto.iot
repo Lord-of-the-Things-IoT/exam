@@ -1,0 +1,262 @@
+{
+  "format": "atlas-iot-app",
+  "version": 1,
+  "space": "Smart-trix",
+  "finalized": true,
+  "name": "SunSatAuto",
+  "description": "FollowTheTorch and ThermalControl together: the fan runs above 28 C, the LED is red on eclipse (with the alarm), blue while cooling and green otherwise, and the panel turns towards the light. Loops until stopped.",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "x": 48,
+      "y": 0
+    },
+    {
+      "id": "home",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Set_Panel_Angle",
+      "args": [
+        90
+      ],
+      "x": 0,
+      "y": 96
+    },
+    {
+      "id": "hot",
+      "type": "condition",
+      "expr": "Read_Temp() > 28",
+      "x": 0,
+      "y": 216
+    },
+    {
+      "id": "fan_on",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Set_Fan",
+      "args": [
+        1
+      ],
+      "x": -232,
+      "y": 368
+    },
+    {
+      "id": "fan_off",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Set_Fan",
+      "args": [
+        0
+      ],
+      "x": 232,
+      "y": 368
+    },
+    {
+      "id": "dark_h",
+      "type": "condition",
+      "expr": "Read_Sun() < 30",
+      "x": -232,
+      "y": 488
+    },
+    {
+      "id": "dark_c",
+      "type": "condition",
+      "expr": "Read_Sun() < 30",
+      "x": 232,
+      "y": 488
+    },
+    {
+      "id": "blue",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Show_State",
+      "args": [
+        3
+      ],
+      "x": -440,
+      "y": 640
+    },
+    {
+      "id": "red",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Show_State",
+      "args": [
+        2
+      ],
+      "x": 0,
+      "y": 640
+    },
+    {
+      "id": "green",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Show_State",
+      "args": [
+        1
+      ],
+      "x": 440,
+      "y": 640
+    },
+    {
+      "id": "alarm",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Alarm",
+      "args": [],
+      "x": 0,
+      "y": 760
+    },
+    {
+      "id": "left",
+      "type": "condition",
+      "expr": "Read_Sun_Offset() > 35",
+      "x": 232,
+      "y": 800
+    },
+    {
+      "id": "toLeft",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Nudge_Panel",
+      "args": [
+        5
+      ],
+      "x": 40,
+      "y": 960
+    },
+    {
+      "id": "right",
+      "type": "condition",
+      "expr": "Read_Sun_Offset() < -35",
+      "x": 440,
+      "y": 960
+    },
+    {
+      "id": "toRight",
+      "type": "service",
+      "thing": "RPi_LOTT",
+      "service": "Nudge_Panel",
+      "args": [
+        -5
+      ],
+      "x": 440,
+      "y": 1112
+    },
+    {
+      "id": "w",
+      "type": "wait",
+      "seconds": 0.2,
+      "x": 0,
+      "y": 1256
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "port": "next",
+      "to": "home"
+    },
+    {
+      "from": "home",
+      "port": "next",
+      "to": "hot"
+    },
+    {
+      "from": "hot",
+      "port": "true",
+      "to": "fan_on"
+    },
+    {
+      "from": "hot",
+      "port": "false",
+      "to": "fan_off"
+    },
+    {
+      "from": "fan_on",
+      "port": "next",
+      "to": "dark_h"
+    },
+    {
+      "from": "fan_off",
+      "port": "next",
+      "to": "dark_c"
+    },
+    {
+      "from": "dark_h",
+      "port": "true",
+      "to": "red"
+    },
+    {
+      "from": "dark_h",
+      "port": "false",
+      "to": "blue"
+    },
+    {
+      "from": "dark_c",
+      "port": "true",
+      "to": "red"
+    },
+    {
+      "from": "dark_c",
+      "port": "false",
+      "to": "green"
+    },
+    {
+      "from": "red",
+      "port": "next",
+      "to": "alarm"
+    },
+    {
+      "from": "alarm",
+      "port": "next",
+      "to": "w"
+    },
+    {
+      "from": "blue",
+      "port": "next",
+      "to": "left"
+    },
+    {
+      "from": "green",
+      "port": "next",
+      "to": "left"
+    },
+    {
+      "from": "left",
+      "port": "true",
+      "to": "toLeft"
+    },
+    {
+      "from": "toLeft",
+      "port": "next",
+      "to": "w"
+    },
+    {
+      "from": "left",
+      "port": "false",
+      "to": "right"
+    },
+    {
+      "from": "right",
+      "port": "true",
+      "to": "toRight"
+    },
+    {
+      "from": "toRight",
+      "port": "next",
+      "to": "w"
+    },
+    {
+      "from": "right",
+      "port": "false",
+      "to": "w"
+    },
+    {
+      "from": "w",
+      "port": "next",
+      "to": "hot"
+    }
+  ]
+}

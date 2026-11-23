@@ -99,8 +99,7 @@ body > .topbar { display: flex; align-items: center; gap: 2rem; padding: .9rem v
 .brand-mark .sun { fill: var(--pico-primary-background); }
 .brand-mark .orbit { fill: none; stroke: var(--pico-muted-border-color); stroke-width: 2; stroke-dasharray: 4 3; }
 .brand-mark .sat { fill: var(--pico-muted-color); }
-.brand-mark .orbit-g { transform-origin: 16px 16px; animation: orbit 24s linear infinite; }
-@keyframes orbit { to { transform: rotate(360deg); } }
+.brand-mark .orbit-g { transform-origin: 16px 16px; }
 
 .meta { display: flex; gap: 2.25rem; margin: 0; }
 .meta div { display: flex; flex-direction: column; gap: .1rem; }
@@ -207,7 +206,7 @@ td.desc { color: var(--pico-muted-color); }
 .svc { border-top: 1px solid var(--pico-muted-border-color); transition: background-color .15s; }
 .svc:first-child { border-top: 0; }
 .svc:hover, .svc.open { background-color: var(--pico-secondary-focus); }
-.svc-main { display: grid; grid-template-columns: minmax(240px, 380px) minmax(120px, 170px) minmax(0, 1fr) auto; gap: 1.5rem; align-items: center; padding: .85rem 1.75rem; }
+.svc-main { display: grid; grid-template-columns: minmax(240px, 380px) minmax(120px, 170px) minmax(0, 1fr) auto; gap: 1.5rem; align-items: center; padding: .85rem 1.75rem; cursor: pointer; }
 .sig { background: none; padding: 0; font-size: .9rem; }
 .sig .name { font-weight: 700; color: var(--pico-color); }
 .sig .param { color: var(--pico-color); opacity: .8; }
@@ -377,7 +376,7 @@ svg.ed-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; ove
 .port.p-true { left: 28%; border-color: var(--ok); }
 .port.p-false { left: 72%; border-color: var(--bad); }
 .n-val {
-  position: absolute; left: 50%; top: 100%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
+  position: absolute; left: 50%; top: 100%; translate: -50% -50%; z-index: 2; pointer-events: none;
   padding: .05rem .5rem; border-radius: 1rem; font: 700 .74rem var(--pico-font-family-monospace);
   background: var(--pico-primary-background); color: var(--pico-primary-inverse); box-shadow: 0 0 0 3px var(--pico-background-color);
 }

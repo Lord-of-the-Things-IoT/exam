@@ -34,6 +34,8 @@ const Editor = (() => {
     link: null,        // the link being drawn: { from, port, to: [x, y] }
     list: { workdir: "", apps: [] },
     lastData: "",
+    runsSig: null,
+    parsed: {},        // server answer of /api/check for each condition text
   };
   let pz = null;       // Panzoom instance of the canvas
 
@@ -75,73 +77,20 @@ const Editor = (() => {
     renderChecks();
   }
 
-  /* ------------------------------------------------------------ condition language
-     expr  := or ;  or := and (OR and)* ;  and := not (AND not)* ;  not := NOT not | atom
-     atom  := "(" expr ")" | call op number ;  call := [Thing "."] Service "(" [int ("," int)*] ")"
-     op    := < <= > >= == !=   (AND OR NOT can also be written && || !) */
+  /* ------------------------------------------------------------ conditions
+     The server parses them (POST /api/check); the answers are kept by condition text. */
 
-  function parseExpr(text) {
-    const toks = [];
-    const re = /\s*(<=|>=|==|!=|&&|\|\||[()<>!,.]|-?\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*)/y;
-    let m, pos = 0;
-    const src = text || "";
-    while (pos < src.length) {
-      re.lastIndex = pos;
-      m = re.exec(src);
-      if (!m || m[0].length === 0) {
-        if (/^\s*$/.test(src.slice(pos))) break;
-        throw new Error(`unexpected "${src.slice(pos).trim()[0]}"`);
-      }
-      toks.push(m[1]);
-      pos = re.lastIndex;
-    }
-    let i = 0;
-    const peek = () => toks[i];
-    const word = (w) => peek() && peek().toUpperCase() === w;
-    const eat = (t) => { if (peek() !== t) throw new Error(`expected "${t}"${peek() ? ` before "${peek()}"` : " at the end"}`); i++; };
-    const calls = [];
-    function or() {
-      let left = and();
-      while (word("OR") || peek() === "||") { i++; left = { op: "or", a: left, b: and() }; }
-      return left;
-    }
-    function and() {
-      let left = not();
-      while (word("AND") || peek() === "&&") { i++; left = { op: "and", a: left, b: not() }; }
-      return left;
-    }
-    function not() {
-      if (word("NOT") || peek() === "!") { i++; return { op: "not", a: not() }; }
-      return atom();
-    }
-    function atom() {
-      if (peek() === "(") { i++; const e = or(); eat(")"); return e; }
-      if (!/^[A-Za-z_]/.test(peek() || "")) throw new Error(peek() ? `expected a service call, found "${peek()}"` : "the condition is empty");
-      let thing = null, name = toks[i++];
-      if (peek() === ".") { i++; thing = name; name = toks[i++]; if (!/^[A-Za-z_]/.test(name || "")) throw new Error("expected a service name after the dot"); }
-      eat("(");
-      const args = [];
-      if (peek() !== ")") {
-        for (;;) {
-          const a = toks[i++];
-          if (!/^-?\d+$/.test(a || "")) throw new Error(`${name}: the inputs are whole numbers`);
-          args.push(Number(a));
-          if (peek() === ",") { i++; continue; }
-          break;
-        }
-      }
-      eat(")");
-      const op = toks[i++];
-      if (!["<", "<=", ">", ">=", "==", "!="].includes(op)) throw new Error(`${name}(): expected a comparison (<, <=, >, >=, ==, !=)`);
-      const num = toks[i++];
-      if (!/^-?\d+(\.\d+)?$/.test(num || "")) throw new Error(`${name}() ${op}: expected a number${num ? `, found "${num}"` : ""}`);
-      const call = { thing, name, args };
-      calls.push(call);
-      return { op: "cmp", call, cmp: op, value: Number(num) };
-    }
-    const ast = or();
-    if (i < toks.length) throw new Error(`unexpected "${toks[i]}"`);
-    return { ast, calls };
+  async function checkExprs() {
+    if (!st.app) return;
+    const todo = [...new Set(st.app.nodes.filter((n) => n.type === "condition").map((n) => n.expr || ""))]
+      .filter((expr) => !st.parsed[expr] || st.parsed[expr].retry);
+    if (!todo.length) return;
+    await Promise.all(todo.map(async (expr) => {
+      st.parsed[expr] = await post("/api/check", { expr }).catch(() => ({ ok: false, error: "the server could not check it", retry: true }));
+    }));
+    if (!st.app) return;
+    renderCanvas();
+    renderChecks();
   }
 
   /* ------------------------------------------------------------ validation */
@@ -164,16 +113,15 @@ const Editor = (() => {
           if (v === undefined || v === null || v === "" || !/^-?\d+$/.test(String(v))) add(errs, n.id, `${n.service}: ${inp.name} needs a whole number`);
         });
       } else if (n.type === "condition") {
-        try {
-          const { calls } = parseExpr(n.expr);
-          for (const c of calls) {
-            const f = findService(c.thing, c.name);
+        const p = st.parsed[n.expr || ""];
+        if (p && !p.ok) add(errs, n.id, `Condition: ${p.error}`);
+        else if (p) {
+          for (const c of p.calls) {
+            const f = findService(c.thing, c.service);
             if (f.error) add(errs, n.id, `Condition: ${f.error}`);
-            else if (f.svc.output === "void") add(errs, n.id, `Condition: ${c.name} returns no value to compare`);
-            else if (f.svc.inputs.length !== c.args.length) add(errs, n.id, `Condition: ${c.name} needs ${f.svc.inputs.length} input(s)`);
+            else if (f.svc.output === "void") add(errs, n.id, `Condition: ${c.service} returns no value to compare`);
+            else if (f.svc.inputs.length !== c.args.length) add(errs, n.id, `Condition: ${c.service} needs ${f.svc.inputs.length} input(s)`);
           }
-        } catch (e) {
-          add(errs, n.id, `Condition: ${e.message}`);
         }
         if (!a.edges.some((e) => e.from === n.id)) add(warns, n.id, "Condition with no link: the app ends here whatever the result");
       } else if (n.type === "wait") {
@@ -215,13 +163,13 @@ const Editor = (() => {
     } catch (e) {
       toast(`${name} cannot run: ${e.message}`, "err");
     }
-    ui.data = await getJSON("/api/state").catch(() => ui.data);
-    if (ui.data) render();
+    await refresh();
   }
 
   async function runFromEditor() {
     const r = activeRun(st.app.name);
     if (r) return stopRun(r.id);
+    await checkExprs();
     const { errs } = validate();
     if (errs.length) {
       select(null);
@@ -461,6 +409,7 @@ const Editor = (() => {
   }
 
   async function finalize() {
+    await checkExprs();
     const { errs } = validate();
     if (errs.length) {
       select(null);
@@ -685,6 +634,7 @@ const Editor = (() => {
     html += '<div id="checks"></div>';
     box.innerHTML = html;
     renderChecks();
+    checkExprs();
     animate(box.children, { opacity: [0, 1], x: [6, 0] }, { duration: 0.2, delay: stagger(0.02) });
   }
 
@@ -958,6 +908,7 @@ const Editor = (() => {
       st.app.finalized = false;
       touch();
     });
+    insp.addEventListener("change", (ev) => { if (ev.target.dataset.expr !== undefined) checkExprs(); });
     insp.addEventListener("click", (ev) => {
       if (ev.target.closest("[data-del-node]") || ev.target.closest("[data-del-edge]")) deleteSelection();
       const go = ev.target.closest("[data-goto-node]");
@@ -969,7 +920,7 @@ const Editor = (() => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); save(false); return; }
       if (typing) return;
-      if (ev.key === "Delete" || ev.key === "Backspace") { ev.preventDefault(); deleteSelection(); }
+      if ((ev.key === "Delete" || ev.key === "Backspace") && document.activeElement === $("#canvas")) { ev.preventDefault(); deleteSelection(); }
       if (ev.key === "Escape") select(null);
     });
     window.addEventListener("beforeunload", (ev) => { if (st.app && st.dirty) { ev.preventDefault(); ev.returnValue = ""; } });

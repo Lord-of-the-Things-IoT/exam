@@ -50,6 +50,8 @@ const ui = {
   addrError: "",
   ring: {},                // ticks drawn per thing, to animate only the new ones
   tally: {},               // counters shown, to count up from the old value
+  lastRaw: null,           // last tweet text drawn
+  runsSig: null,           // last status panel drawn
 };
 
 /* ------------------------------------------------------------ server */
@@ -61,6 +63,11 @@ async function getJSON(url, opts) {
   return body;
 }
 const post = (url, body) => getJSON(url, { method: "POST", body: JSON.stringify(body || {}) });
+
+async function refresh() {
+  ui.data = await getJSON("/api/state").catch(() => ui.data);
+  if (ui.data) render();
+}
 
 async function pollState() {
   let delay = 1000;
@@ -119,12 +126,11 @@ async function saveAddress(thing, ip) {
   try {
     await post("/api/address", { thing, ip });
     ui.addrEditing = null; ui.addrError = "";
-    ui.data = await getJSON("/api/state");
   } catch (e) {
     ui.addrError = e.message;
   }
   ui.sig = {};
-  render();
+  await refresh();
 }
 
 /* ------------------------------------------------------------ startup scan */
@@ -273,22 +279,20 @@ function renderLastTweet(lt) {
   if (meta !== ui.ltMeta) { ui.ltMeta = meta; $("#last-tweet-meta").innerHTML = meta; }
   if (lt.raw === ui.lastRaw) return;
   ui.lastRaw = lt.raw;
-  let text, valid = true;
+  let text;
   try {
     text = JSON.stringify(JSON.parse(lt.raw), null, 2);
   } catch (e) {
-    valid = false;
     text = lt.raw.trim().replace(/^\{\s*/, "{\n  ").replace(/\s*\}$/, "\n}").replace(/",\s*"/g, '",\n  "');
   }
   const pre = $("#last-tweet-body");
   pre.innerHTML = esc(text).replace(/^(\s*)(&quot;[^&]*?&quot;)(:\s?)(.*)$/gm, '$1<span class="k">$2</span>$3<span class="v">$4</span>');
   animate(pre, { opacity: [0.3, 1], y: [4, 0] }, { duration: 0.3 });
-  $("#last-tweet-note").hidden = valid;
 }
 
 /* ------------------------------------------------------------ status panel (running apps) */
 
-const RUN_LABEL = { active: "Active", stopped: "Stopped", completed: "Completed", failed: "Failed" };
+const RUN_LABEL = { active: "Active", stopped: "Stopped (inactive)", completed: "Completed", failed: "Failed" };
 
 function renderRuns(runs) {
   const sig = JSON.stringify(runs.map((r) => [r.id, r.status, r.detail, r.steps]));
@@ -308,8 +312,7 @@ function renderRuns(runs) {
 
 async function stopRun(id) {
   try { await post("/api/runs/stop", { id }); } catch (e) { /* the panel shows the real state */ }
-  ui.data = await getJSON("/api/state").catch(() => ui.data);
-  if (ui.data) render();
+  await refresh();
 }
 
 /* ------------------------------------------------------------ tabs */
@@ -317,7 +320,8 @@ async function stopRun(id) {
 function render() {
   const d = ui.data;
   renderMeta(d);
-  renderFreeze(d);
+  const s = d.scan;
+  if (s.state === "scanning" || $("#freeze").open || (s.state === "ready" && s.reason !== "complete" && !ui.freezeDismissed)) renderFreeze(d);
   $("#n-things").textContent = d.things.length;
   $("#n-services").textContent = d.services.length;
   $("#n-relationships").textContent = d.relationships.length;
@@ -469,10 +473,20 @@ function serviceRow(s) {
     </div>
     <form class="svc-try" data-try-form="${esc(key)}"${open ? "" : " hidden"}>
       ${s.inputs.map((inp, i) => `<label>${esc(inp.name)}<input type="number" step="1" data-arg="${i}" value="${esc(values[i] ?? "")}"></label>`).join("")}
-      <button class="sm" type="submit">${icon("play")}Call ${esc(s.name)}</button>
+      <button type="submit" hidden></button>
       <output class="result ${res ? res.cls : ""}">${res ? esc(res.text) : ""}</output>
     </form>
   </div>`;
+}
+
+function setTry(row, open) {
+  if (row.classList.contains("open") === open) return;
+  const key = row.dataset.key, form = $(".svc-try", row);
+  row.classList.toggle("open", open);
+  $("[data-try]", row).setAttribute("aria-expanded", String(open));
+  open ? ui.tryOpen.add(key) : ui.tryOpen.delete(key);
+  form.hidden = !open;   // no height animation: it made the list reflow on every frame
+  if (open) animate(form, { opacity: [0, 1] }, { duration: 0.15 });
 }
 
 async function runService(key) {
@@ -480,6 +494,7 @@ async function runService(key) {
   const row = $(`.svc[data-key="${CSS.escape(key)}"]`);
   const args = $$("input[data-arg]", row).map((inp) => inp.value.trim());
   if (args.some((a) => !/^-?\d+$/.test(a))) return showResult(key, "err", "Every input needs a whole number.");
+  setTry(row, true);
   showResult(key, "busy", "Calling…");
   try {
     const r = await post("/api/call", { thing, service, args: args.map(Number) });
@@ -638,19 +653,14 @@ function bind() {
       }
     }
     const tryBtn = ev.target.closest("[data-try]");
-    if (tryBtn) {
-      const key = tryBtn.dataset.try, row = tryBtn.closest(".svc"), form = $(".svc-try", row);
-      const open = !row.classList.contains("open");
-      row.classList.toggle("open", open);
-      tryBtn.setAttribute("aria-expanded", String(open));
-      open ? ui.tryOpen.add(key) : ui.tryOpen.delete(key);
-      if (open) {
-        form.hidden = false;
-        animate(form, { opacity: [0, 1], height: [0, form.scrollHeight] }, { duration: 0.25 }).then(() => { form.style.height = ""; });
-        ($("input", form) || $("button", form)).focus();
-      } else {
-        animate(form, { opacity: 0, height: 0 }, { duration: 0.2 }).then(() => { form.hidden = true; form.style.height = ""; form.style.opacity = ""; });
-      }
+    const svcRow = ev.target.closest(".svc");
+    if (svcRow && !ev.target.closest("button, input, label, a")) {   // a click on the row shows or hides inputs and result
+      if ($("input[data-arg]", svcRow) || ui.tryResults[svcRow.dataset.key]) setTry(svcRow, !svcRow.classList.contains("open"));
+    }
+    if (tryBtn) {   // no inputs: call at once; with inputs the first click shows them, the next one calls
+      const row = tryBtn.closest(".svc"), firstInput = $("input[data-arg]", row);
+      if (firstInput && !row.classList.contains("open")) { setTry(row, true); firstInput.focus(); }
+      else runService(tryBtn.dataset.try);
     }
     const stopBtn = ev.target.closest("[data-stop-run]");
     if (stopBtn) stopRun(stopBtn.dataset.stopRun);
@@ -687,16 +697,14 @@ function bind() {
     ui.freezeDismissed = false; ui.sig = {}; ui.ring = {}; ui.tally = {}; ui.scanThingsHTML = null;
     $("#tally").dataset.kinds = "";
     await post("/api/rescan").catch(() => {});
-    ui.data = await getJSON("/api/state").catch(() => ui.data);
-    if (ui.data) render();
+    await refresh();
   };
   $("#rescan").addEventListener("click", rescan);
   $("#freeze-rescan").addEventListener("click", rescan);
   $("#freeze-cancel").addEventListener("click", async () => {
     await post("/api/rescan/cancel").catch(() => {});
     ui.sig = {};
-    ui.data = await getJSON("/api/state").catch(() => ui.data);
-    if (ui.data) render();
+    await refresh();
   });
   $("#freeze-continue").addEventListener("click", () => { ui.freezeDismissed = true; closeFreeze(); });
   $("#freeze").addEventListener("cancel", (ev) => ev.preventDefault());   // Esc does not skip the scan
@@ -707,8 +715,7 @@ function bind() {
   $("#runs-clear").addEventListener("click", async () => {
     await post("/api/runs/clear").catch(() => {});
     ui.runsSig = null;
-    ui.data = await getJSON("/api/state").catch(() => ui.data);
-    if (ui.data) render();
+    await refresh();
   });
   $("#console-clear").addEventListener("click", () => { $("#console").innerHTML = ""; });
 

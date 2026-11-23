@@ -59,6 +59,45 @@ opens by itself. **Scan again** repeats it; listening happens only during a scan
 - **Apps:** a block editor (Start, Service, Condition, Wait) to build flowcharts, save them as
   `.iot` files, **Activate** them and watch them run in the status panel and the console.
 
+## Project structure
+
+```
+README.md                    this file
+.gitignore                   files git ignores (Python cache, virtual environment, local settings)
+assets/                      photo of the setup and screenshots used in this README
+iotddl/
+  Atlas_IoTDDL.xml           IoT-DDL of the thing RPi_LOTT (SunSat), made with the Atlas Builder
+ide/
+  server.py                  entry point: HTTP server, JSON API, starts the scan, serves web/
+  discovery.py               scan: listens to the tweets and builds the knowledge of the space
+  atlas.py                   Atlas protocol: tweet parsing and service calls (TCP 6668)
+  apps.py                    the .iot apps of the working directory: list, read, save, delete
+  runtime.py                 runs the apps in threads (Activate, Stop) and parses conditions
+  examples/
+    FollowTheTorch.iot       example app: the panel follows the torch, alarm on eclipse
+    ThermalControl.iot       example app: cooling fan on above 28 °C, off below
+    SunSatAuto.iot           example app: the two above together, with the LED by priority
+  web/                       the IDE in the browser
+    index.html               page: tabs, scan screen, editor, dialogs
+    style.css                look of the IDE (on top of Pico CSS)
+    app.js                   tabs, scan screen, Things / Services / Relationships, console, status panel
+    editor.js                Apps tab: block editor, check list, save, activate
+    ICONS-LICENSE.txt        licence of the Lucide icons the buttons are drawn after
+    fonts/                   JetBrains Mono (font file and its licence)
+    vendor/                  third-party libraries, copied here to work offline
+      pico.amber.min.css     Pico CSS: base styles and components
+      motion.js              Motion: animations
+      lucide.min.js          Lucide: icons
+      dagre.min.js           dagre: layout of the relationships graph
+      panzoom.min.js         Panzoom: pan and zoom
+      interact.min.js        interact.js: dragging the blocks
+      LICENSES.txt           name, version and licence of each library
+```
+
+The IDE is split by job. `discovery.py` and `atlas.py` talk to the things (tweets in, API calls
+out), `apps.py` and `runtime.py` manage and run the apps, `server.py` joins them and exposes them to
+the browser, which polls `/api/state` and `/api/events` once a second.
+
 ## Screenshots
 
 **Scan.** The IDE listens to the tweets until every thing has repeated its cycle.
@@ -130,7 +169,7 @@ with a thermistor, a cooling fan, a status LED and a buzzer. Seven entities, nin
 | `Buzzer` | `Alarm` | 1 s beep |
 | `Status_LED` | `Show_State` | LED off, green, red or blue |
 
-The example apps in `ide/examples/` (`ThermalControl.iot`, `FollowTheTorch.iot`) run on these services.
+The example apps in `ide/examples/` (`ThermalControl.iot`, `FollowTheTorch.iot`, `SunSatAuto.iot`) run on these services.
 
 ## The setup
 

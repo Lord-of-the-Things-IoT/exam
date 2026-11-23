@@ -150,6 +150,20 @@ The example apps in `ide/examples/` (`ThermalControl.iot`, `FollowTheTorch.iot`)
 | Passive buzzer | GPIO19 | `Alarm` |
 | Cooling fan | GPIO17 | `Set_Fan` |
 
+## Libraries and tools
+
+The server uses only the Python standard library. The web interface uses these free libraries,
+copied in `ide/web/vendor/` so that the IDE works offline (licences in `ide/web/vendor/LICENSES.txt`):
+
+| Library | Version | Used for |
+|---|---|---|
+| [Pico CSS](https://picocss.com) (amber theme) | 2.0.6 | base styles and components |
+| [Motion](https://motion.dev) | 11.11.13 | animations |
+| [Lucide](https://lucide.dev) | 0.460.0 | icons |
+| [dagre](https://github.com/dagrejs/dagre) | 0.8.5 | layout of the relationships graph |
+| [@panzoom/panzoom](https://github.com/timmywil/panzoom) | 4.5.1 | pan and zoom of the graph and of the editor |
+| [interact.js](https://interactjs.io) | 1.10.27 | dragging the blocks in the editor |
+
 ## Distribution of Effort
 
 We developed the project as a team. All four of us worked together on the circuit, on the code of

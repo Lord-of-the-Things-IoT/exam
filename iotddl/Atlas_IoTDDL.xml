@@ -37,7 +37,7 @@
 				<Module>WiFi</Module>
 				<Type>Built-In</Type>
 				<Network_Name>GL-SFT1200-f27</Network_Name>
-				<Network_Passcode>LordOfTheThings</Network_Passcode>
+				<Network_Passcode>MySpaceNetwork</Network_Passcode>
 				<MulticastGroup>
 					<IP>232.1.1.1</IP>
 					<Port>1235</Port>
@@ -153,7 +153,7 @@ if(f){ fwrite(&a, sizeof(int), 1, f); fclose(f); }
 					<Name>Nudge_Panel</Name>
 					<AppCategory>Automation</AppCategory>
 					<Type>Action</Type>
-					<Keywords></Keywords>
+					<Keywords>servo,panel,rotate</Keywords>
 					<Description>Turns the panel by Step_deg degrees (negative turns the other way), clamped to 0 to 180, and returns the new angle.</Description>
 					<Contextual_Constraints>
 						<Time_Window></Time_Window>
@@ -316,7 +316,7 @@ value = best;
 				<Vendor></Vendor>
 				<Category>Hardware</Category>
 				<Type>Connected</Type>
-				<Description>Small solar panel taken from a bicycle rear light read on MCP3008 channel 0.</Description>
+				<Description>Small solar panel read from MCP3008.</Description>
 			</Descriptive_Metadata>
 			<Services>
 				<Service_1>
@@ -503,7 +503,7 @@ value = sum / 8;
 				<Vendor></Vendor>
 				<Category>Hardware</Category>
 				<Type>Connected</Type>
-				<Description>NTC thermistor (10 kOhm, B 3950) on the back of the solar panel, in a divider with 10 kOhm to 3V3, read on MCP3008 channel 3.</Description>
+				<Description>NTC thermistor read from  MCP3008.</Description>
 			</Descriptive_Metadata>
 			<Services>
 				<Service_1>
@@ -615,7 +615,7 @@ value = (int)(t + 0.5);
 					<Name>Alarm</Name>
 					<AppCategory>Ambiance</AppCategory>
 					<Type>Action</Type>
-					<Keywords></Keywords>
+					<Keywords>buzzer,alarm,sound</Keywords>
 					<Description>Sounds the buzzer for about 1 second and returns when the sound ends.</Description>
 					<Contextual_Constraints>
 						<Time_Window></Time_Window>
@@ -673,7 +673,7 @@ softToneStop(19);
 					<Name>Show_State</Name>
 					<AppCategory>Lighting</AppCategory>
 					<Type>Action</Type>
-					<Keywords></Keywords>
+					<Keywords>led,status,mode</Keywords>
 					<Description>Sets the RGB LED to the mission mode: 0 off, 1 NORMAL green, 2 ECLIPSE red, 3 PARKED blue.</Description>
 					<Contextual_Constraints>
 						<Time_Window></Time_Window>
@@ -725,14 +725,14 @@ digitalWrite(6, State == 3);
 				<Vendor></Vendor>
 				<Category>Hardware</Category>
 				<Type>Connected</Type>
-				<Description>90 mm CPU cooler fan blowing on the panel and the thermistor, switched on its GND by an NPN transistor driven by GPIO17.</Description>
+				<Description>Cooler fan blowing on the panel and the thermistor.</Description>
 			</Descriptive_Metadata>
 			<Services>
 				<Service_1>
 					<Name>Set_Fan</Name>
 					<AppCategory>Ambiance</AppCategory>
 					<Type>Action</Type>
-					<Keywords></Keywords>
+					<Keywords>fan,cooling</Keywords>
 					<Description>Turns the cooling fan on (On = 1) or off (On = 0).</Description>
 					<Contextual_Constraints>
 						<Time_Window></Time_Window>

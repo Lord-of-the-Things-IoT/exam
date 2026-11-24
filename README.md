@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" alt="Atlas IDE logo" width="120"></p>
+
 # Atlas IoT App IDE, group LOTT (Lord of the Things)
 
 Group project of Programming the Internet of Things: an IDE that discovers the Atlas

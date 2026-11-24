@@ -1,9 +1,9 @@
 "use strict";
 /* Atlas IoT App IDE: browser side.
-   Polls the IDE server (/api/state, /api/events) and renders the space meta information,
+   Polls the IDE server (/api/state, /api/events) and renders the smart space informations,
    the startup scan, the Things, Services and Relationships tabs, the app status panel and
-   the console. Libraries (vendored, so the IDE works offline): Pico.css for the look,
-   Lucide for the icons, Motion for the animations, dagre to place the relationships graph. */
+   the console. Libraries: Pico.css for the look, Lucide for the icons, Motion for the animations, 
+   dagre to place the relationships graph. */
 
 const { animate, stagger } = Motion;
 
@@ -13,7 +13,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 /* ------------------------------------------------------------ icons (Lucide) */
 
-// icon("save") returns the inline SVG of a Lucide icon; a few names keep the IDE's own words
 const ICON_ALIAS = { stop: "square", trash: "trash-2", check: "circle-check", fit: "scan", "save-as": "copy-plus" };
 const iconCache = {};
 function icon(name, cls = "") {
@@ -90,7 +89,7 @@ async function pollEvents() {
   setTimeout(pollEvents, 1000);
 }
 
-/* ------------------------------------------------------------ space meta information */
+/* ------------------------------------------------------------ smart space informations */
 
 const metaItem = (label, html) => `<div><dt>${esc(label)}</dt><dd>${html}</dd></div>`;
 
@@ -136,7 +135,7 @@ async function saveAddress(thing, ip) {
 /* ------------------------------------------------------------ startup scan */
 
 // Tweet Types: the counters show only the types received; the known ones get an order and a
-// colour (CSS classes), any other type a fallback colour, without code changes
+// colour, any other type a fallback colour, without code changes
 const KNOWN_KINDS = ["Identity_Thing", "Identity_Language", "Identity_Entity", "Service", "Relationship"];
 const FALLBACK_COLOURS = ["#5fb3b3", "#d9895b", "#a48be0", "#8fb85f", "#d47592"];
 function kindsHeard(things) {
@@ -244,7 +243,7 @@ function renderFreeze(d) {
     $("#freeze-sub").textContent = !d.things.length ? "Waiting for the first tweet."
       : second ? "Second loop: checking that nothing is missing." : "First loop: collecting every tweet.";
     $("#freeze-actions").hidden = true;
-    $("#freeze-cancel").hidden = !s.cancellable;   // only a rescan from the running IDE can be cancelled
+    $("#freeze-cancel").hidden = !s.cancellable;   // only a rescan from the running IDE can be cancelled, the initial one cannot
   } else if (timedOut && !ui.freezeDismissed) {
     show();
     radar(false);
@@ -485,7 +484,7 @@ function setTry(row, open) {
   row.classList.toggle("open", open);
   $("[data-try]", row).setAttribute("aria-expanded", String(open));
   open ? ui.tryOpen.add(key) : ui.tryOpen.delete(key);
-  form.hidden = !open;   // no height animation: it made the list reflow on every frame
+  form.hidden = !open;   
   if (open) animate(form, { opacity: [0, 1] }, { duration: 0.15 });
 }
 
@@ -517,7 +516,6 @@ function showResult(key, cls, text) {
 /* ------------------------------------------------------------ relationships */
 
 // the graph uses the editor's look: blocks with a coloured band, curved links with chevrons;
-// dagre only places the blocks (one column per step, fewer crossings)
 let relRows = [], relEdges = [];
 
 function highlightRels(idx) {

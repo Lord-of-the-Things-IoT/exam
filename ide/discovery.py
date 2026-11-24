@@ -67,6 +67,7 @@ class Space:
     """
 
     def __init__(self, timeout_s=DEFAULT_TIMEOUT_S, overrides=None):
+        """Initialize the thread-safe smart space store and start the initial scan."""
         self.lock = threading.Lock()
         self.timeout_s = timeout_s
         self.overrides = dict(overrides or {})
@@ -133,6 +134,7 @@ class Space:
         return True
 
     def log(self, level, text):
+        """Record a discovery log event in the console buffer."""
         self.add_event(level, "discovery", text)
 
     def add_event(self, level, source, text):
@@ -143,6 +145,7 @@ class Space:
                                 "source": source, "text": text})
 
     def events_since(self, since):
+        """Return all console events with an ID greater than since."""
         with self.lock:
             return [e for e in self.events if e["id"] > since]
 
@@ -318,7 +321,7 @@ class Space:
     # ------------------------------------------------------------ views for the UI
 
     def snapshot(self):
-        """A JSON-ready copy of the knowledge, organized for the tabs."""
+        """Return a thread-safe, JSON-ready view of scan state, Things, Services, and Relationships."""
         state, reason = self.scan_status()
         with self.lock:
             scan = self.scan
@@ -400,7 +403,7 @@ class Space:
             return self._services(self._app_scan())
 
     def find_service(self, thing_id, service):
-        """Returns (thing info, service info) or raises KeyError. Same data as app_services()."""
+        """Returns (thing info, service info) for a service or raises KeyError if missing. Same data as app_services()."""
         with self.lock:
             t = self._app_scan().things[thing_id]
             return ({"id": t["id"], "space": t["space"], "ip": self._address(t)[0], "port": t["port"]},

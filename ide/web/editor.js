@@ -1,23 +1,16 @@
 "use strict";
-/* Atlas IoT App IDE: Requirements 3 and 4 in the browser (Apps tab).
+/* Atlas IoT App IDE: the Apps tab.
 
-   The app editor is a flowchart on a canvas. Blocks:
-     Start      where the app begins (exactly one)
-     Service    calls one service of a thing, with its inputs        (Type 1 and 2: "then" links)
-     Condition  tests the results of services, with AND / OR / NOT   (Type 3: true / false links)
-     Wait       pauses for some seconds
-   A link from a block's output to another block means "then". A Service link is followed only if
-   the call succeeds (order-based relationship); a Condition has a true and a false output
-   (condition-based relationship). A link back to an earlier block makes a loop.
-   Relationships tweeted by the things can be dropped too: they become two linked blocks.
+   An app is a flowchart of blocks:
+    - Start      where the app begins (exactly one)
+    - Service    calls a service; its link is followed only if the call succeeds (order-based)
+    - Condition  tests service results with AND / OR / NOT; true and false links (condition-based)
+    - Wait       pauses for some seconds
+   A link back to an earlier block makes a loop. A relationship tweeted by a thing can be dropped
+   on the canvas: it becomes two linked blocks.
 
-   The app manager lists the .iot apps of the Atlas working directory (served by the IDE server),
-   opens them (double click), saves them (".iot" is added when missing), deletes them, imports an
-   .iot file from this computer and exports the open app as an .iot file.
-
-   Panzoom moves and zooms the canvas, interact.js drags the blocks and the links (a block is a
-   drop zone for a link), Motion animates. Uses $, $$, esc, icon, glyph, getJSON, post, ui,
-   animate from app.js. */
+   The apps list shows the .iot apps of the working directory: open, save, delete, import, export.
+   Uses $, $$, esc, icon, glyph, getJSON, post, ui, animate from app.js. */
 
 const Editor = (() => {
   const GRID = 8, NODE_W = 240;
@@ -35,7 +28,7 @@ const Editor = (() => {
     list: { workdir: "", apps: [] },
     lastData: "",
     runsSig: null,
-    parsed: {},        // server answer of /api/check for each condition text
+    parsed: {},        // /api/check answer for each condition text
   };
   let pz = null;       // Panzoom instance of the canvas
 
@@ -45,6 +38,7 @@ const Editor = (() => {
   const snap = (v) => Math.round(v / GRID) * GRID;
   const nodeById = (id) => st.app.nodes.find((n) => n.id === id);
 
+  // Creates an empty app with only the Start block.
   function newApp(name = "NewApp") {
     return {
       format: FORMAT, version: 1, name, description: "", finalized: false,
@@ -55,7 +49,7 @@ const Editor = (() => {
 
   function services() { return (ui.data && ui.data.services) || []; }
 
-  // a service by name, optionally with its thing ("Thing.Service")
+  // Finds a service by name, optionally with its thing ("Thing.Service").
   function findService(thing, name) {
     const all = services().filter((s) => s.name === name && (!thing || s.thing === thing));
     if (all.length === 1) return { svc: all[0] };
@@ -63,6 +57,7 @@ const Editor = (() => {
     return { error: `${name} is offered by several things: write Thing.${name}` };
   }
 
+  // Sets the link that leaves a port, or removes it when there is no target.
   function setEdge(from, port, to) {
     st.app.edges = st.app.edges.filter((e) => !(e.from === from && e.port === port));
     if (to) st.app.edges.push({ from, port, to });
@@ -70,6 +65,7 @@ const Editor = (() => {
 
   const portsOf = (n) => (n.type === "condition" ? ["true", "false"] : ["next"]);
 
+  // Marks the app as unsaved and redraws it after a change.
   function touch() {
     st.dirty = true;
     renderBar();
@@ -95,6 +91,7 @@ const Editor = (() => {
 
   /* ------------------------------------------------------------ validation */
 
+  // Gets Lists the problems of the app. Errors stop it from running, warnings do not.
   function validate() {
     const errs = [], warns = [];
     const add = (list, node, msg) => list.push({ node, msg });
@@ -144,6 +141,7 @@ const Editor = (() => {
     return { errs, warns };
   }
 
+  // Returns the name of a block, as shown in messages.
   function label(n) {
     if (n.type === "service") return n.service;
     if (n.type === "condition") return "A condition";
@@ -156,6 +154,7 @@ const Editor = (() => {
   const runs = () => (ui.data && ui.data.runs) || [];
   const activeRun = (name) => runs().find((r) => r.status === "active" && r.name === name);
 
+  // Asks the server to run an app.
   async function activate(body, name) {
     try {
       await post("/api/apps/activate", body);
@@ -166,6 +165,7 @@ const Editor = (() => {
     await refresh();
   }
 
+  // Stops the app if it is running, otherwise checks it and runs it.
   async function runFromEditor() {
     const r = activeRun(st.app.name);
     if (r) return stopRun(r.id);
@@ -178,8 +178,7 @@ const Editor = (() => {
     activate({ app: st.app, file: st.file }, st.app.name);
   }
 
-  // while the app runs: the block being run gets a dashed ring, a block's result shows on its
-  // output for a second after it ran (the server says how long ago each block ran)
+  // Shows the running app on the canvas: a stroke on the current block and each result for a second.
   function updateLive() {
     if (!st.app) return;
     const r = activeRun(st.app.name);
@@ -301,6 +300,7 @@ const Editor = (() => {
     refreshList();
   }
 
+  // Opens an .iot file from this computer, without saving it.
   function importFile(input) {
     const f = input.files && input.files[0];
     input.value = "";
@@ -323,6 +323,7 @@ const Editor = (() => {
     reader.readAsText(f);
   }
 
+  // Downloads an app as an .iot file.
   function download(app, file) {
     const name = file ? (file.endsWith(".iot") ? file : `${file}.iot`) : `${app.name}.iot`;
     const blob = new Blob([JSON.stringify(app, null, 2)], { type: "application/json" });
@@ -337,6 +338,7 @@ const Editor = (() => {
 
   /* ------------------------------------------------------------ editor open / save */
 
+  // Opens an app in the editor.
   function load(app, file, folder) {
     st.app = JSON.parse(JSON.stringify(app));
     if (!st.app.nodes.some((n) => n.type === "start")) st.app.nodes.unshift({ id: "start", type: "start", x: 0, y: 0 });
@@ -352,6 +354,7 @@ const Editor = (() => {
     animate("#editor", { opacity: [0, 1] }, { duration: 0.25 });
   }
 
+  // Checks whether the editor can be closed, asking first if there are unsaved changes.
   async function leaveEditor() {
     if (!st.app || !st.dirty) return true;
     return ask({ title: "Leave without saving?", text: `${st.app.name} has changes that are not saved.`, ok: "Discard changes", danger: true });
@@ -366,7 +369,7 @@ const Editor = (() => {
     refreshList();
   }
 
-  // inWorkdir: save in the Atlas working directory (Finalize does, so the app shows in the Apps list)
+  // Saves the app. With inWorkdir it goes in the working directory, so it shows in the Apps list.
   async function save(asNew = false, inWorkdir = false) {
     const a = st.app;
     if (!NAME_RE.test(a.name)) { toast("Give the app a valid name first: a letter, then letters, digits, _ or -", "err"); $("#ed-name").focus(); return false; }
@@ -408,6 +411,7 @@ const Editor = (() => {
     }
   }
 
+  // Saves the app in the working directory and marks it as finished.
   async function finalize() {
     await checkExprs();
     const { errs } = validate();
@@ -442,6 +446,7 @@ const Editor = (() => {
     $("#ed-file").innerHTML = `<code>${esc(where)}</code>${st.dirty ? ' <span class="state warn">unsaved</span>' : ""}${st.app.finalized ? ' <span class="state ok">finalized</span>' : ""}`;
   }
 
+  // Redraws the palette when the services or relationships change, or when forced.
   function renderPalette(force) {
     const d = ui.data;
     const sig = JSON.stringify(d ? [d.services.map((s) => [s.thing, s.name, s.type]), d.relationships.map((r) => [r.name, r.kind])] : []);
@@ -504,6 +509,7 @@ const Editor = (() => {
     $("#ed-hint").hidden = st.app.nodes.length > 1;
   }
 
+  // Returns the point where a link leaves a block (true on the left, false on the right).
   function portPoint(n, port) {
     const s = st.sizes[n.id] || { w: NODE_W, h: 60 };
     const x = port === "true" ? n.x + s.w * 0.28 : port === "false" ? n.x + s.w * 0.72 : n.x + s.w / 2;
@@ -511,7 +517,7 @@ const Editor = (() => {
   }
   const inPoint = (n) => [n.x + (st.sizes[n.id] || { w: NODE_W }).w / 2, n.y];
 
-  function rounded(points, r = 14) {   // a polyline with rounded corners
+  function rounded(points, r = 14) {   // Draws a polyline with rounded corners.
     let d = `M${points[0][0]},${points[0][1]}`;
     for (let i = 1; i < points.length - 1; i++) {
       const [x0, y0] = points[i - 1], [x1, y1] = points[i], [x2, y2] = points[i + 1];
@@ -525,13 +531,14 @@ const Editor = (() => {
     return `${d} L${last[0]},${last[1]}`;
   }
 
+  // Draws the path of a link: a curve going down, or a detour around the blocks for a loop.
   function edgePath(a, port, b) {
     const [sx, sy] = portPoint(a, port), [tx, ty] = inPoint(b);
     if (ty > sy + 24) {
       const c = Math.max(32, (ty - sy) / 2);
       return `M${sx},${sy} C${sx},${sy + c} ${tx},${ty - c} ${tx},${ty}`;
     }
-    // a link back up (a loop): around the right side of every block between the two ends
+    // a loop goes around the right of the blocks in between
     let right = -Infinity;
     for (const n of st.app.nodes) {
       const s = st.sizes[n.id] || { w: NODE_W, h: 60 };
@@ -563,19 +570,18 @@ const Editor = (() => {
 
   const scale = () => (pz ? pz.getScale() : 1);
 
+  // Converts screen coordinates into canvas coordinates.
   function toWorld(clientX, clientY) {
     const r = $("#canvas").getBoundingClientRect(), k = scale(), p = pz.getPan();
     return [(clientX - r.left) / k - p.x, (clientY - r.top) / k - p.y];
   }
 
-  // the dotted grid of the canvas follows the view
+  // Shows the zoom level in the bar.
   function onView() {
-    const k = scale(), p = pz.getPan(), c = $("#canvas");
-    c.style.backgroundSize = `${24 * k}px ${24 * k}px`;
-    c.style.backgroundPosition = `${p.x * k}px ${p.y * k}px`;
-    $("#zoom-level").textContent = `${Math.round(k * 100)}%`;
+    $("#zoom-level").textContent = `${Math.round(scale() * 100)}%`;
   }
 
+  // Zooms and pans so that the whole app is in view.
   function fit(smooth = true) {
     if (!st.app || !st.app.nodes.length) return;
     const r = $("#canvas").getBoundingClientRect();
@@ -647,7 +653,7 @@ const Editor = (() => {
       : `<ul class="checks">${errs.map((x) => item(x, "c-err", "circle-x")).join("")}${warns.map((x) => item(x, "c-warn", "triangle-alert")).join("")}</ul>`}`;
   }
 
-  // selecting only changes classes: the blocks are not redrawn, so a drag can start on them
+  // Selects a block or link. The blocks are not redrawn, so a drag can start on them.
   function select(sel) {
     st.sel = sel;
     $$("#nodes .node").forEach((el) => el.classList.toggle("sel", Boolean(sel && sel.kind === "node" && sel.id === el.dataset.id)));
@@ -657,6 +663,7 @@ const Editor = (() => {
 
   /* ------------------------------------------------------------ adding blocks */
 
+  // Adds a palette item at the given point. A relationship adds two linked blocks.
   function addFromPalette(data, x, y, linkAfterSelected = false) {
     const a = st.app;
     let first = null;
@@ -691,7 +698,7 @@ const Editor = (() => {
     }
     if (!first) return;
     if (data.type !== "relationship") a.nodes.push(...added);
-    // a block added with a click (not dragged to a place) goes after the selected one, if its output is free
+    // a block added with a click goes after the selected one, if its output is free
     const prev = linkAfterSelected && st.sel && st.sel.kind === "node" ? nodeById(st.sel.id) : null;
     if (prev && portsOf(prev).length === 1 && !a.edges.some((e) => e.from === prev.id) && data.type !== "relationship" && prev.id !== first.id) {
       setEdge(prev.id, "next", first.id);
@@ -703,6 +710,7 @@ const Editor = (() => {
     animate(els, { opacity: [0, 1], scale: [0.92, 1] }, { type: "spring", bounce: 0.35, duration: 0.4 });
   }
 
+  // Adds a block after the selected one, or in the middle of the view.
   function addAtCentre(data) {
     const r = $("#canvas").getBoundingClientRect();
     const sel = st.sel && st.sel.kind === "node" ? nodeById(st.sel.id) : null;
@@ -737,7 +745,7 @@ const Editor = (() => {
     canvas.addEventListener("wheel", (ev) => { if (!st.link) pz.zoomWithWheel(ev); }, { passive: false });
     onView();
 
-    // a click on the background (no pan) clears the selection; a click on a block or link selects it
+    // a click on the background clears the selection
     let down = null;
     canvas.addEventListener("pointerdown", (ev) => {
       if (ev.button !== 0 || ev.target.closest(".port")) return;
@@ -752,7 +760,7 @@ const Editor = (() => {
       down = null;
     });
 
-    // moving a block: it follows the pointer, then settles on the grid
+    // moving a block, then snapping it to the grid
     interact("#nodes .node").draggable({
       ignoreFrom: ".port",
       listeners: {
@@ -772,7 +780,7 @@ const Editor = (() => {
       },
     });
 
-    // drawing a link: from an output dot to a block, which lights up as a drop zone
+    // drawing a link from an output to a block
     interact("#nodes .port.out").draggable({
       listeners: {
         start(ev) {
@@ -805,6 +813,7 @@ const Editor = (() => {
 
   /* ------------------------------------------------------------ dialogs and toasts */
 
+  // Shows a dialog and returns true (or the field values), or null if it is cancelled.
   function ask({ title, text = "", fields = [], ok = "OK", cancel = "Cancel", danger = false }) {
     const dlg = $("#dlg");
     dlg.innerHTML = `<article><form method="dialog">
@@ -838,6 +847,7 @@ const Editor = (() => {
 
   /* ------------------------------------------------------------ events */
 
+  // Connects the buttons, fields and keys of the Apps tab.
   function bind() {
     $("#app-new").addEventListener("click", async () => { if (await leaveEditor()) load(newApp(), null, null); });
     $("#app-import").addEventListener("click", () => $("#app-import-file").click());
@@ -869,7 +879,7 @@ const Editor = (() => {
     $("#ed-run").addEventListener("click", runFromEditor);
     $("#ed-name").addEventListener("input", (ev) => { st.app.name = ev.target.value.trim(); st.app.finalized = false; touch(); });
 
-    // palette: drag and drop, or click / Enter to add after the selected block
+    // palette: drag and drop, or click / Enter
     const pal = $("#palette");
     pal.addEventListener("dragstart", (ev) => {
       const it = ev.target.closest(".pal-item");

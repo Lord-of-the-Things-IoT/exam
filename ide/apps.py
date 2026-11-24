@@ -1,12 +1,7 @@
-"""Requirement 4 (part): the app store, i.e. the .iot files in the Atlas working directory.
-
-An app is a JSON document (see APP_FORMAT) that describes a flowchart of service calls,
-conditions and waits. The store lists the apps of the working directory, reads, saves and
-deletes them, and applies the naming rules of the assignment:
-  - the app name is short and has no special characters (NAME_RE);
-  - a file name gets the ".iot" extension unless it already has it, so "name.ext" becomes
-    "name.ext.iot";
-  - the working directory is fixed but can be changed, and is kept in the settings file.
+"""
+An app is a JSON document that describes a flowchart of service calls, conditions and waits. 
+The apps tab showa the available apps inside the working directory, reads, saves and
+deletes them, and applies the naming rules (app files must end in ".iot"):
 """
 import json
 import os
@@ -22,7 +17,7 @@ DEFAULT_WORKDIR = os.path.join(os.path.expanduser("~"), "AtlasApps")
 
 
 class AppError(ValueError):
-    """A request the store refuses, with a message for the developer."""
+    """A request refused, with a message for the developer."""
 
 
 def iot_filename(name):
@@ -83,7 +78,7 @@ class AppStore:
         return os.path.join(self.workdir, file)
 
     def list(self):
-        """The .iot files of the working directory, newest first."""
+        """The .iot files of the working directory."""
         os.makedirs(self.workdir, exist_ok=True)
         apps = []
         for file in os.listdir(self.workdir):
@@ -119,7 +114,7 @@ class AppStore:
         return app
 
     def save(self, app, file=None, folder=None, overwrite=False):
-        """Saves an app and returns (folder, file name).
+        """Saves an app and returns.
 
         file is the name chosen by the developer (".iot" is added if missing) or the app's
         existing file. folder defaults to the working directory.

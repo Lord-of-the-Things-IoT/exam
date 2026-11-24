@@ -34,6 +34,7 @@ class AppProblem(ValueError):
 
 
 def parse_expr(text):
+    """Tokenize and parse a condition expression string into an abstract syntax tree (AST)."""
     toks, pos, src = [], 0, text or ""
     while pos < len(src):
         m = _TOKEN.match(src, pos)
@@ -125,6 +126,7 @@ def check_expr(text):
 
 
 def calls_in(ast):
+    """Extract and return a list of all (thing, service, args) calls referenced in an AST."""
     if ast[0] == "cmp":
         return [ast[1]]
     return [c for part in ast[1:] for c in calls_in(part)]
@@ -134,6 +136,7 @@ def calls_in(ast):
 
 class Run:
     def __init__(self, rid, app, file):
+        """Initialize runtime state and stop-event synchronization for a single app execution."""
         self.id = rid
         self.app = app
         self.name = app.get("name", "app")
@@ -150,6 +153,7 @@ class Run:
         self.thread = None
 
     def view(self):
+        """Return a JSON-serializable dictionary representing the current state of the run."""
         return {"id": self.id, "name": self.name, "file": self.file, "started": self.started,
                 "ended": self.ended, "status": self.status, "detail": self.detail,
                 "node": self.node, "values": dict(self.values), "steps": self.steps,
@@ -161,17 +165,19 @@ class Runner:
     the server; resolve(thing, name) -> (thing_id, service_info) or raises KeyError."""
 
     def __init__(self, call, resolve, log):
+        """Initialize the app runner with service call, service resolution, and logging callbacks."""
         self.call, self.resolve, self.log = call, resolve, log
         self.runs = {}
         self.lock = threading.Lock()
         self.seq = 0
 
     def list(self):
+        """Return a thread-safe list of all app runs sorted by start time, newest first."""
         with self.lock:
             return [r.view() for r in sorted(self.runs.values(), key=lambda r: -r.started)]
 
     def check(self, app):
-        """Raises AppProblem if the app cannot run; returns its blocks by id and links."""
+        """Validate an app's flowchart and return (nodes, links, start_id), or raise AppProblem."""
         nodes = {n.get("id"): n for n in app.get("nodes", [])}
         links = {(e.get("from"), e.get("port")): e.get("to") for e in app.get("edges", [])}
         starts = [n for n in nodes.values() if n.get("type") == "start"]
@@ -207,6 +213,7 @@ class Runner:
         return nodes, links, starts[0]["id"]
 
     def activate(self, app, file=None):
+        """Validate an app, register a new Run, and start its execution thread."""
         name = app.get("name", "app")
         with self.lock:
             for r in self.runs.values():
@@ -225,6 +232,7 @@ class Runner:
         return run.view()
 
     def stop(self, rid):
+        """Signal an active app run to stop before its next block or interrupt an active wait."""
         with self.lock:
             run = self.runs.get(rid)
         if not run:
@@ -236,6 +244,7 @@ class Runner:
         return run.view()
 
     def forget_finished(self):
+        """Remove all non-active (completed, stopped, or failed) runs from memory."""
         with self.lock:
             for rid in [rid for rid, r in self.runs.items() if r.status != "active"]:
                 del self.runs[rid]
@@ -243,6 +252,7 @@ class Runner:
     # ------------------------------------------------------------ the app thread
 
     def _evaluate(self, run, ast, shown):
+        """Recursively evaluate a condition AST, invoking referenced services and recording outputs."""
         kind = ast[0]
         if kind == "or":
             return self._evaluate(run, ast[1], shown) or self._evaluate(run, ast[2], shown)
@@ -261,6 +271,8 @@ class Runner:
         return _OPS[op](number, value)
 
     def _run(self, run, nodes, links, current):
+        """Execute the app flowchart step by step in a background thread until completion, stop, or failure."""
+        
         def finish(status, detail):
             run.status, run.detail, run.ended, run.node = status, detail, time.time(), None
             self.log({"completed": "ok", "stopped": "info"}.get(status, "error"), "app", f"{run.name} {status}: {detail}")

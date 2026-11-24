@@ -24,7 +24,6 @@ Usage:
     python3 ide/server.py                  # then open http://localhost:8000
     python3 ide/server.py --port 8080 --scan-timeout 120
     python3 ide/server.py --thing-ip RPi_LOTT=192.168.8.135
-Only the Python standard library is used, so there is nothing to install: a plain python3 runs it on any machine.
 """
 import argparse
 import json
@@ -42,12 +41,12 @@ import discovery
 import runtime
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-# Local file with the last Atlas working directory (not committed: it is in .gitignore).
+# Local file with the last Atlas working directory
 SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ide_settings.json")
 
 
 def local_ip():
-    """The address of this machine on the network that reaches the smart space."""
+    """The address of the server machine on the network that reaches the smart space."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
             s.connect((atlas.MULTICAST_GROUP, atlas.MULTICAST_PORT))  # no packet is sent
@@ -64,7 +63,7 @@ class IDE:
         self.apps = apps.AppStore(SETTINGS_FILE, workdir)
         self.space = discovery.Space(timeout_s=scan_timeout, overrides=addresses)
         self.started = time.time()
-        self.call_locks = {}  # one call at a time per thing: Atlas serves calls one by one
+        self.call_locks = {}  # one call at a time per thing
         self.runner = runtime.Runner(self.app_call, self.resolve, self.space.add_event)
 
     def resolve(self, thing, name):
@@ -83,6 +82,7 @@ class IDE:
         return result
 
     def meta(self):
+        """Stuff about the IDE itself (address, port, multicast group) shown in the header."""
         return {
             "ide_ip": local_ip(), "ide_port": self.port, "hostname": socket.gethostname(),
             "multicast": f"{atlas.MULTICAST_GROUP}:{atlas.MULTICAST_PORT}",
@@ -90,6 +90,8 @@ class IDE:
         }
 
     def call(self, thing_id, service, args):
+        """A service call from the Services tab (Try it): checks the inputs, logs to the console
+        and returns the result with how long it took."""
         try:
             thing, svc = self.space.find_service(thing_id, service)
         except KeyError:
@@ -114,6 +116,7 @@ class IDE:
 
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
+        # static files are served from web/, whatever folder the server is started from
         super().__init__(*a, directory=WEB_DIR, **kw)
 
     def send_json(self, code, body):
@@ -126,11 +129,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def end_headers(self):
+        """Web files are revalidated on every load, so a change to the UI shows after a refresh."""
         if not self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def read_json(self):
+        """The JSON body of the request ({} if empty), or None if it is not valid JSON."""
         length = int(self.headers.get("Content-Length") or 0)
         try:
             return json.loads(self.rfile.read(length) or b"{}")
@@ -243,6 +248,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main():
+    """Reads the options, starts the startup scan and serves the IDE forever."""
     p = argparse.ArgumentParser(description="Atlas IoT App IDE server")
     p.add_argument("--port", type=int, default=8000, help="HTTP port of the IDE (default 8000)")
     p.add_argument("--scan-timeout", type=float, default=discovery.DEFAULT_TIMEOUT_S,

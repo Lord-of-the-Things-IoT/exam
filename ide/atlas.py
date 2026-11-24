@@ -11,6 +11,10 @@ MULTICAST_PORT = 1235
 API_PORT = 6668
 CALL_TIMEOUT_S = 30
 
+'''
+One "key" : "value" pair of a tweet, used by parse_tweet when json.loads fails
+(a Service tweet with inputs has unescaped quotes in its API field).
+'''
 _FIELD_RE = re.compile(r'"([^"]+)"\s*:\s*"(.*?)"\s*(?=,\s*"[^"]+"\s*:|\s*}\s*$)', re.S)
 
 
@@ -60,7 +64,6 @@ class AtlasCallError(RuntimeError):
 def call_service(ip, thing_id, space_id, service, args, timeout=CALL_TIMEOUT_S):
     """Sends one Atlas API call over TCP and returns (result, raw_reply).
 
-    result is an int/float/str, or None for services without output ("No Output").
     Raises AtlasCallError when the thing is unreachable or the call is unsuccessful.
     """
     request = {

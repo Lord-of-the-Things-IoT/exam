@@ -1,6 +1,4 @@
-/* Atlas IoT App IDE: layout and a few tokens on top of Pico.css (amber theme).
-   Pico styles the elements (buttons, inputs, tables, dialogs, tooltips; dark theme only);
-   this file places them and adds the IDE's own colours. */
+/* Atlas IoT App IDE: layout and colours on top of Pico.css (amber theme, dark only). */
 
 @font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Variable.ttf") format("truetype"); font-weight: 100 800; font-display: swap; }
 
@@ -14,9 +12,8 @@
   --pico-border-radius: .5rem;
   --pico-typography-spacing-vertical: .9rem;
 
-  /* the IDE's colours: one per service type, one per relationship kind, one per tweet type */
-  /* one hue per tab and its tints: things green, services gold, relationships teal, apps sun orange */
-  --z-things: #6cbf8c;
+  /* one colour per tab, service type, relationship kind and tweet type */
+  --z-things: #d6d8dc;
   --z-services: #eba94a;
   --z-relationships: #45b3a5;
   --z-apps: #e8843f;
@@ -26,12 +23,12 @@
   --k-thing: #d6d8dc; --k-entity: #93d4ab; --k-language: #8e939b; --k-service: #eba94a; --k-relationship: #45b3a5;
   --b-condition: #a493d6; --b-wait: #7f97b3;
 
-  --edge: 1.5rem;                       /* sides of the header, tabs and bottom panels */
-  --gutter: clamp(1.5rem, 5vw, 6rem);   /* sides of the page content, wider on wide screens */
+  --edge: 1.5rem;                       /* sides of header, tabs and bottom panels */
+  --gutter: clamp(1.5rem, 5vw, 6rem);   /* sides of the page content */
   --dock-h: 210px;
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
-/* a neutral graphite in place of Pico's blue-grey */
+/* neutral grey instead of Pico's blue-grey */
 :root[data-theme="dark"] {
   --pico-background-color: #111214;
   --pico-color: #e3e4e6;
@@ -78,7 +75,7 @@ h2 { font-size: 1.25rem; }
 h3 { font-size: 1rem; margin-top: 1.4rem; }
 h3 small, h2 code { font-weight: 400; margin-left: .35rem; }
 small { font-size: .82em; }
-/* every small label of the IDE (table heads, meta, facts, panel titles) */
+/* small labels */
 table.data th, .meta dt, .facts dt, .dock h2, .ed-palette h3, #checks h4, .eyebrow {
   font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--pico-muted-color);
 }
@@ -86,7 +83,7 @@ table.data th, .meta dt, .facts dt, .dock h2, .ed-palette h3, #checks h4, .eyebr
 button, [role="button"] { display: inline-flex; align-items: center; justify-content: center; gap: .6em; }
 button.sm { --pico-form-element-spacing-horizontal: .75rem; font-size: .86rem; height: 2.1rem; padding-block: 0; }
 .acts button.sm, #runs-clear, #console-clear, .ed-zoom button { width: 2.1rem; padding-inline: 0; }
-/* Pico gives every control a bottom margin: the IDE lays them out itself */
+/* no Pico bottom margin on controls */
 input, select, textarea, button { margin-bottom: 0; }
 [role="group"] { margin-bottom: 0; width: auto; }
 
@@ -114,7 +111,7 @@ body > .topbar { display: flex; align-items: center; gap: 2rem; padding: .9rem v
 .state.scanning::before { background: var(--pico-primary-background); animation: blink 1.2s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .25; } }
 
-/* tabs: plain buttons with a sliding underline (moved by Motion) */
+/* tabs with a sliding underline */
 .tabs { position: relative; display: flex; justify-content: flex-start; gap: .5rem; padding: 0 calc(var(--edge) - .8rem); border-bottom: 1px solid var(--pico-muted-border-color); }
 .tabs button {
   --pico-background-color: transparent; --pico-border-color: transparent; --pico-box-shadow: none;
@@ -122,11 +119,11 @@ body > .topbar { display: flex; align-items: center; gap: 2rem; padding: .9rem v
 }
 .tabs button:hover, .tabs button[aria-selected="true"] { color: var(--pico-contrast); }
 .tabs button:hover { --pico-background-color: var(--pico-secondary-focus); }
-/* a short dash in the tab's hue marks each section */
+/* a dash in the tab's colour before each section */
 .tabs button::before { content: ""; width: .7rem; height: 3px; border-radius: 2px; background: var(--zone); opacity: .55; transition: opacity .2s, width .2s; }
 .tabs button:hover::before, .tabs button[aria-selected="true"]::before { opacity: 1; width: 1rem; }
 .tabs .count { font-size: .75rem; padding: .05em .5em; border-radius: 1em; background: var(--pico-secondary-focus); color: var(--pico-muted-color); font-variant-numeric: tabular-nums; }
-/* each tab carries its hue: the count, the underline */
+/* each tab has its own colour */
 .tabs [data-tab="things"], #tab-things { --zone: var(--z-things); }
 .tabs [data-tab="services"], #tab-services { --zone: var(--z-services); }
 .tabs [data-tab="relationships"], #tab-relationships { --zone: var(--z-relationships); }
@@ -137,7 +134,7 @@ body > .topbar { display: flex; align-items: center; gap: 2rem; padding: .9rem v
 body > main { flex: 1; overflow: auto; padding: 1.75rem var(--gutter) 2.5rem; }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
-/* the editor fills the panel, only while the Apps tab is on screen */
+/* the editor fills the Apps tab */
 body > main.editing:has(#tab-apps.active) { padding: 0; overflow: hidden; }
 main.editing #tab-apps { height: 100%; }
 
@@ -152,7 +149,6 @@ table.data :is(th, td) { padding: .8rem 1rem; }
 .empty h3 { margin: 0 0 .3rem; color: var(--pico-color); }
 .empty p { max-width: 52ch; margin: 0 auto; }
 
-/* tables: rows answer the pointer */
 table.data { margin-bottom: 0; font-size: .92rem; }
 table.data td { vertical-align: middle; transition: background-color .15s; }
 table.data tbody tr:hover td, table.data tr.hot td { background-color: var(--pico-secondary-focus); }
@@ -160,7 +156,7 @@ td.name { font-weight: 600; white-space: nowrap; }
 td small.muted, td > small { display: block; font-weight: 400; }
 td.desc { color: var(--pico-muted-color); }
 .dot { display: inline-block; width: .55em; height: .55em; border-radius: 50%; margin-right: .9em; background: var(--pico-muted-border-color); vertical-align: .08em; }
-.dot.on { background: var(--z-things); }
+.dot.on { background: var(--ok); }
 .dot.k-order { background: var(--order); }
 .dot.k-condition { background: var(--condition); }
 
@@ -223,7 +219,7 @@ td.desc { color: var(--pico-muted-color); }
 
 /* ---------------------------------------------------------------- relationships */
 
-/* the relationships graph, drawn with the editor's blocks */
+/* relationships graph, with the editor's blocks */
 .graph { overflow-x: auto; padding: .5rem 0 1rem; margin-bottom: 1.75rem; }
 .g-world { position: relative; margin: 0 auto; }
 .g-world .node { box-shadow: none; transition: opacity .2s, border-color .2s; }
@@ -235,7 +231,6 @@ td.desc { color: var(--pico-muted-color); }
 .g-edge.other .line { stroke: var(--pico-muted-color); }
 .arrow.k-order { stroke: var(--order); }
 .arrow.k-condition { stroke: var(--condition); }
-/* every link shows its name */
 .g-edge .lbl { pointer-events: none; }
 .g-edge .lbl rect { fill: var(--pico-background-color); stroke: currentColor; stroke-width: 1.2; }
 .g-edge .lbl text { font: 600 12px var(--pico-font-family-monospace); fill: currentColor; }
@@ -243,7 +238,7 @@ td.desc { color: var(--pico-muted-color); }
 .g-edge.condition { color: var(--condition); }
 .g-edge.hot .line { stroke-width: 3; }
 .graph.hovering .g-edge:not(.hot), .graph.hovering .node:not(.hot) { opacity: .2; }
-/* faded names stay opaque so the lines under them do not show through */
+/* faded names stay opaque over the lines */
 .graph.hovering .g-lbl:not(.hot) { opacity: 1; color: #33363b; }
 .graph.hovering .g-lbl:not(.hot) text { fill: #4a4d53; }
 .kind { font-weight: 600; font-size: .88rem; border-bottom: 0; }
@@ -273,7 +268,7 @@ td.desc { color: var(--pico-muted-color); }
 .app-ico.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .nowrap { white-space: nowrap; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* coloured buttons: a tint of their colour, stronger on hover */
+/* coloured buttons */
 button.ok, button.tint, button.danger { --c: var(--ok); --pico-color: var(--c); --pico-border-color: transparent; --pico-background-color: color-mix(in srgb, var(--c) 15%, transparent); }
 button.tint { --c: var(--zone); }
 button.danger { --c: var(--bad); }
@@ -288,7 +283,6 @@ button.danger-fill { --pico-background-color: var(--bad); --pico-border-color: v
 .editor[hidden] { display: none; }
 .ed-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: .75rem; padding: .6rem 1rem; border-bottom: 1px solid var(--pico-muted-border-color); }
 #ed-name { width: 15rem; font-weight: 650; }
-/* every control of the bar has the same height */
 .ed-bar :is(button, input) { height: 2.2rem; padding-block: 0; }
 #ed-close, .ed-tools button { width: 2.2rem; padding-inline: 0; }
 .ed-file { font-size: .82rem; color: var(--pico-muted-color); display: flex; gap: .7rem; align-items: center; }
@@ -297,7 +291,7 @@ button.danger-fill { --pico-background-color: var(--bad); --pico-border-color: v
 
 .ed-palette { overflow: auto; padding: 0 1rem 1rem; border-right: 1px solid var(--pico-muted-border-color); }
 .ed-palette h3 { margin: 1.25rem 0 .5rem; }
-/* palette items are small blocks in the colour of the block they add */
+/* palette items in the colour of their block */
 .pal-item {
   --bc: var(--pico-muted-color);
   display: flex; align-items: center; gap: .55rem; padding: .4rem .65rem; margin-bottom: .35rem; cursor: grab;
@@ -321,7 +315,6 @@ button.danger-fill { --pico-background-color: var(--bad); --pico-border-color: v
 .ed-canvas {
   position: relative; overflow: hidden; outline: none; cursor: grab;
   background-color: var(--pico-background-color);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--pico-muted-color) 35%, transparent) 1px, transparent 1.4px);
 }
 .ed-canvas:active { cursor: grabbing; }
 .ed-canvas.linking, .ed-canvas.linking * { cursor: crosshair !important; }
@@ -329,7 +322,7 @@ button.danger-fill { --pico-background-color: var(--bad); --pico-border-color: v
 svg.ed-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
 #nodes { position: absolute; left: 0; top: 0; }
 
-/* blocks: a card with a band in the block's colour */
+/* blocks */
 .node {
   --bc: var(--pico-muted-color);
   position: absolute; width: 240px; border-radius: .6rem; cursor: default; user-select: none; touch-action: none;
@@ -344,7 +337,7 @@ svg.ed-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; ove
 .node.n-wait { --bc: var(--b-wait); }
 .node.n-start { --bc: var(--pico-primary); width: 120px; }
 .node.n-start .n-head { justify-content: center; border-radius: .6rem; border-bottom: 0; }
-/* a block with no body is all band */
+/* blocks without a body */
 .node:not(:has(.n-body)) .n-head { border-radius: calc(.6rem - 1px); }
 .n-head {
   display: flex; align-items: center; gap: .45rem; padding: .45rem .7rem; font-weight: 650;
@@ -352,7 +345,7 @@ svg.ed-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; ove
 }
 .n-head .ico { color: inherit; opacity: .75; }
 .n-head code { background: none; padding: 0; font-size: .82rem; color: inherit; }
-/* the entity that offers the service: same line in the editor and in the relationships graph */
+/* the entity of the service */
 .n-head code { white-space: nowrap; }
 .n-ent { margin-left: auto; padding-left: .5rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--pico-font-family-monospace); font-size: .68rem; font-weight: 500; opacity: .65; white-space: nowrap; }
 .n-body { display: flex; flex-direction: column; gap: .15rem; padding: .45rem .7rem .55rem; }
@@ -361,7 +354,7 @@ svg.ed-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; ove
 .node.sel { border-color: var(--pico-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--pico-primary) 40%, transparent), 0 6px 16px rgb(0 0 0 / .25); }
 .node.err { border-color: var(--bad); }
 .node.drop { border-color: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 35%, transparent); }
-/* the block being run: a dashed ring that eases in around it */
+/* the block being run */
 .node::after {
   content: ""; position: absolute; inset: -7px; border-radius: .9rem; border: 2px dashed var(--pico-primary);
   opacity: 0; transform: scale(.96); transition: opacity .25s, transform .3s var(--ease); pointer-events: none;
@@ -458,7 +451,7 @@ table.runs .act { text-align: right; width: 1%; }
 .acq { display: grid; grid-template-columns: 180px 1fr; gap: 2rem; align-items: center; }
 #freeze h2 { font-size: 1.6rem; margin: .1rem 0 .3rem; }
 #freeze-sub { color: var(--pico-muted-color); margin-bottom: .6rem; }
-/* the reason for the second loop, always in view */
+/* why the scan needs a second loop */
 .why { display: flex; gap: .7rem; margin: .4rem 0 0; padding: .75rem 1rem; border-radius: var(--pico-border-radius);
   background: var(--pico-secondary-focus); font-size: .86rem; color: var(--pico-muted-color); max-width: 62ch; }
 .why .ico { color: var(--pico-primary); margin-top: .2em; }

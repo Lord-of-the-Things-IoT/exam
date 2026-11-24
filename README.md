@@ -5,22 +5,14 @@
 Group project of Programming the Internet of Things: an IDE that discovers the Atlas
 things of a smart space and lets developers build, save and run IoT apps.
 
-```
-ide/        the IDE: Python server + web interface
-iotddl/     Atlas_IoTDDL.xml, the IoT-DDL of our thing RPi_LOTT (SunSat), made with the Builder (https://www.cise.ufl.edu/~helal/Atlas-IoT-DDL-Builder.html)
-```
-
-## How it fits together
-
-<p align="center"><img src="assets/how-apps-run.png" alt="How an app runs" width="65%"></p>
-
-The things announce themselves with **tweets** (UDP multicast). The IDE listens to them to learn
-the space, then calls the services of a thing with **Atlas calls** (TCP port 6668).
+- **Video demo:** [YouTube](https://youtu.be/VIDEO_ID)
+- **Code:** [github.com/Lord-of-the-Things-IoT/exam](https://github.com/Lord-of-the-Things-IoT/exam)
 
 ## 1. Start Atlas on the Raspberry Pi
 
-The middleware lives in `~/Atlas-IoT_Thing` on the Pi. The IoT-DDL must be also placed in
-that folder.
+The middleware lives in `~/Atlas-IoT_Thing` on the Pi. Our IoT-DDL, `iotddl/Atlas_IoTDDL.xml`
+(made with the [Atlas IoT-DDL Builder](https://www.cise.ufl.edu/~helal/Atlas-IoT-DDL-Builder.html)),
+must also be placed in that folder.
 
 At start-up Atlas prints `built bundle <Service>` for each service (9 for SunSat) and then starts
 tweeting.
@@ -79,14 +71,16 @@ the browser, which polls `/api/state` and `/api/events` once a second.
 
 <table>
 <tr>
-<td width="33%"><b>Scan.</b> The IDE listens to the tweets until every thing has repeated its cycle.<br><img src="assets/scan.webp" alt="Scan screen"></td>
-<td width="33%"><b>Things.</b> The identity of the thing, its entities and their services.<br><img src="assets/things.webp" alt="Things tab"></td>
-<td width="33%"><b>Services.</b> Every service with its signature. <b>Try it</b> calls it on the real thing.<br><img src="assets/services.webp" alt="Services tab"></td>
+<td width="50%"><b>Scan.</b> The IDE listens to the tweets until every thing has repeated its cycle.<br><img src="assets/scan.webp" alt="Scan screen"></td>
+<td width="50%"><b>Things.</b> The identity of the thing, its entities and their services.<br><img src="assets/things.webp" alt="Things tab"></td>
 </tr>
 <tr>
-<td width="33%"><b>Relationships.</b> The relationships of the thing as a graph and a table.<br><img src="assets/relationships.webp" alt="Relationships tab"></td>
-<td width="33%"><b>Apps.</b> The <code>.iot</code> apps of the working directory.<br><img src="assets/apps.webp" alt="Apps tab"></td>
-<td width="33%"><b>Editor.</b> A flowchart of Service, Condition and Wait blocks, running on the thing.<br><img src="assets/editor.webp" alt="App editor"></td>
+<td width="50%"><b>Services.</b> Every service with its signature. <b>Try it</b> calls it on the real thing.<br><img src="assets/services.webp" alt="Services tab"></td>
+<td width="50%"><b>Relationships.</b> The relationships of the thing as a graph and a table.<br><img src="assets/relationships.webp" alt="Relationships tab"></td>
+</tr>
+<tr>
+<td width="50%"><b>Apps.</b> The <code>.iot</code> apps of the working directory.<br><img src="assets/apps.webp" alt="Apps tab"></td>
+<td width="50%"><b>Editor.</b> A flowchart of Service, Condition and Wait blocks, running on the thing.<br><img src="assets/editor.webp" alt="App editor"></td>
 </tr>
 </table>
 
@@ -154,6 +148,13 @@ A block with no link to follow ends the app as **completed**; a failed call ends
 **Stop** takes effect before the next block (a call in progress is finished first) and interrupts a
 wait at once. Several apps can be active together; their calls to the same thing go one at a time.
 The browser polls the server and shows the block being run and the last result of each block.
+
+## Putting it together
+
+<p align="center"><img src="assets/how-apps-run.png" alt="How an app runs" width="65%"></p>
+
+The things announce themselves with **tweets** (UDP multicast). The IDE listens to them to learn
+the space, then calls the services of a thing with **Atlas calls** (TCP port 6668).
 
 ## Our thing: SunSat
 

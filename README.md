@@ -12,17 +12,7 @@ iotddl/     Atlas_IoTDDL.xml, the IoT-DDL of our thing RPi_LOTT (SunSat), made w
 
 ## How it fits together
 
-```
- Raspberry Pi (SunSat)                         Cloud + Edge
-┌──────────────────────────┐   UDP multicast   ┌──────────────────────────────┐
-│ Atlas Thing Middleware   │  232.1.1.1:1235   │ IDE server                   │
-│  reads Atlas_IoTDDL.xml  │ ───── tweets ───► │  discovery: listens to tweets│
-│                          │                   │  runtime:   runs the apps    │
-│                          │ ◄─- Atlas calls ─ │  web dashboard               │
-│  sensors, servo, LED...  │                   └──────────────┬───────────────┘
-└──────────────────────────┘                                  │ HTTP
-                                                      browser: http://<cloud-ip>:8000
-```
+<p align="center"><img src="assets/how-apps-run.png" alt="How an app runs" width="65%"></p>
 
 The things announce themselves with **tweets** (UDP multicast). The IDE listens to them to learn
 the space, then calls the services of a thing with **Atlas calls** (TCP port 6668).
@@ -87,13 +77,6 @@ ide/
     ICONS-LICENSE.txt        licence of the Lucide icons the buttons are drawn after
     fonts/                   JetBrains Mono (font file and its licence)
     vendor/                  third-party libraries, copied here to work offline
-      pico.amber.min.css     Pico CSS: base styles and components
-      motion.js              Motion: animations
-      lucide.min.js          Lucide: icons
-      dagre.min.js           dagre: layout of the relationships graph
-      panzoom.min.js         Panzoom: pan and zoom
-      interact.min.js        interact.js: dragging the blocks
-      LICENSES.txt           name, version and licence of each library
 ```
 
 The IDE is split by job. `discovery.py` and `atlas.py` talk to the things (tweets in, API calls
@@ -102,29 +85,18 @@ the browser, which polls `/api/state` and `/api/events` once a second.
 
 ## Screenshots
 
-**Scan.** The IDE listens to the tweets until every thing has repeated its cycle.
-
-![Scan screen](assets/scan.webp)
-
-**Things.** The identity of the thing, its entities and their services.
-
-![Things tab](assets/things.webp)
-
-**Services.** Every service with its signature. The **Try it** button calls it on the real thing.
-
-![Services tab](assets/services.webp)
-
-**Relationships.** The relationships of the thing as a graph and a table.
-
-![Relationships tab](assets/relationships.webp)
-
-**Apps.** The `.iot` apps of the working directory.
-
-![Apps tab](assets/apps.webp)
-
-**Editor.** A flowchart of Service, Condition and Wait blocks, running on the thing.
-
-![App editor](assets/editor.webp)
+<table>
+<tr>
+<td width="33%"><b>Scan.</b> The IDE listens to the tweets until every thing has repeated its cycle.<br><img src="assets/scan.webp" alt="Scan screen"></td>
+<td width="33%"><b>Things.</b> The identity of the thing, its entities and their services.<br><img src="assets/things.webp" alt="Things tab"></td>
+<td width="33%"><b>Services.</b> Every service with its signature. <b>Try it</b> calls it on the real thing.<br><img src="assets/services.webp" alt="Services tab"></td>
+</tr>
+<tr>
+<td width="33%"><b>Relationships.</b> The relationships of the thing as a graph and a table.<br><img src="assets/relationships.webp" alt="Relationships tab"></td>
+<td width="33%"><b>Apps.</b> The <code>.iot</code> apps of the working directory.<br><img src="assets/apps.webp" alt="Apps tab"></td>
+<td width="33%"><b>Editor.</b> A flowchart of Service, Condition and Wait blocks, running on the thing.<br><img src="assets/editor.webp" alt="App editor"></td>
+</tr>
+</table>
 
 ## The tweets
 
@@ -144,6 +116,23 @@ Notes learnt from the real Atlas:
 - On a Pi on WiFi the language tweet says `IP: 0.0.0.0`; the IDE then uses the address the tweets
   come from. The address can also be set by hand from the UI.
 
+## How discovery works
+
+The scan (`discovery.py`) joins the multicast group `232.1.1.1:1235` and turns every tweet into the
+IDE's knowledge of the space: things, entities, services and relationships.
+
+1. **Listen.** A new thing appears with its first tweet; each tweet updates what the IDE knows of it.
+2. **Confirm.** A thing repeats the same list of tweets forever, but multicast on WiFi can lose
+   some, so hearing a tweet twice is not enough. After the last *new* tweet of a thing, the IDE
+   waits until one of the tweets comes round a second time: a whole cycle has then passed with
+   nothing new. It also checks that nothing is missing (the identity and language tweets, the
+   entity of every service, the two services of every relationship). Then the thing is confirmed.
+3. **Stop.** When every thing is confirmed the socket is closed and the IDE opens. After the
+   timeout (300 s by default) the scan stops anyway, with a warning.
+
+**Scan again** starts a new scan. Until it ends, running apps keep using what the IDE knew before,
+and the scan can be cancelled to go back to it.
+
 ## The API call
 
 To run a service the IDE opens a TCP connection to the thing (port 6668) and sends:
@@ -155,6 +144,25 @@ To run a service the IDE opens a TCP connection to the thing (port 6668) and sen
 
 Atlas replies with a `Status` (`Successful` or an error) and a `Service Result`. It serves one call
 at a time, so the IDE sends one call at a time per thing.
+
+## How an app runs
+
+An app is a flowchart saved as a `.iot` file. **Activate** sends it to the server (`runtime.py`),
+which first checks it: exactly one Start block, every service offered by a discovered thing, a
+whole number for every input, conditions that parse and compare services that return a value.
+
+The app then runs in its own thread, block by block from Start:
+
+| Block | What the IDE does | Link followed |
+|---|---|---|
+| Service | an Atlas call to the thing (TCP 6668) | `next`, only if the call succeeds |
+| Condition | calls the services in the expression, e.g. `Read_Temp() > 28`, and compares the results | `true` or `false` |
+| Wait | waits the given seconds | Then `next` |
+
+A block with no link to follow ends the app as **completed**; a failed call ends it as **failed**.
+**Stop** takes effect before the next block (a call in progress is finished first) and interrupts a
+wait at once. Several apps can be active together; their calls to the same thing go one at a time.
+The browser polls the server and shows the block being run and the last result of each block.
 
 ## Our thing: SunSat
 
@@ -175,7 +183,7 @@ The example apps in `ide/examples/` (`ThermalControl.iot`, `FollowTheTorch.iot`,
 
 ## The setup
 
-![SunSat: solar panel on the servo, breadboard with the circuit and the Raspberry Pi](assets/setup.jpg)
+<p align="center"><img src="assets/setup.jpg" alt="SunSat: solar panel on the servo, breadboard with the circuit and the Raspberry Pi" width="45%"></p>
 
 ## Components
 

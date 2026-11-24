@@ -17,14 +17,9 @@ iotddl/     Atlas_IoTDDL.xml, the IoT-DDL of our thing RPi_LOTT (SunSat), made w
 The things announce themselves with **tweets** (UDP multicast). The IDE listens to them to learn
 the space, then calls the services of a thing with **Atlas calls** (TCP port 6668).
 
-## Requirements
-
-- A Raspberry Pi with the Atlas Thing Middleware and the SunSat circuit (see the Lab 4 README).
-- A computer **on the same network** as the Pi, with Python.
-
 ## 1. Start Atlas on the Raspberry Pi
 
-The middleware lives in `~/Atlas-IoT_Thing` on the Pi. Copy the IoT-DDL there and start it from
+The middleware lives in `~/Atlas-IoT_Thing` on the Pi. The IoT-DDL must be also placed in
 that folder.
 
 At start-up Atlas prints `built bundle <Service>` for each service (9 for SunSat) and then starts
@@ -55,8 +50,6 @@ opens by itself. **Scan again** repeats it; listening happens only during a scan
 
 ```
 README.md                    this file
-.gitignore                   files git ignores (Python cache, virtual environment, local settings)
-assets/                      photo of the setup and screenshots used in this README
 iotddl/
   Atlas_IoTDDL.xml           IoT-DDL of the thing RPi_LOTT (SunSat), made with the Atlas Builder
 ide/
@@ -67,16 +60,15 @@ ide/
   runtime.py                 runs the apps in threads (Activate, Stop) and parses conditions
   examples/
     FollowTheTorch.iot       example app: the panel follows the torch, alarm on eclipse
-    ThermalControl.iot       example app: cooling fan on above 28 °C, off below
+    ThermalControl.iot       example app: cooling fan on above threshold, off below
     SunSatAuto.iot           example app: the two above together, with the LED by priority
   web/                       the IDE in the browser
     index.html               page: tabs, scan screen, editor, dialogs
     style.css                look of the IDE (on top of Pico CSS)
     app.js                   tabs, scan screen, Things / Services / Relationships, console, status panel
     editor.js                Apps tab: block editor, check list, save, activate
-    ICONS-LICENSE.txt        licence of the Lucide icons the buttons are drawn after
     fonts/                   JetBrains Mono (font file and its licence)
-    vendor/                  third-party libraries, copied here to work offline
+    vendor/                  third-party libraries and their licences, copied here to work offline
 ```
 
 The IDE is split by job. `discovery.py` and `atlas.py` talk to the things (tweets in, API calls
@@ -122,8 +114,7 @@ The scan (`discovery.py`) joins the multicast group `232.1.1.1:1235` and turns e
 IDE's knowledge of the space: things, entities, services and relationships.
 
 1. **Listen.** A new thing appears with its first tweet; each tweet updates what the IDE knows of it.
-2. **Confirm.** A thing repeats the same list of tweets forever, but multicast on WiFi can lose
-   some, so hearing a tweet twice is not enough. After the last *new* tweet of a thing, the IDE
+2. **Confirm.** A thing repeats the same list of tweets forever. After the last *new* tweet of a thing, the IDE
    waits until one of the tweets comes round a second time: a whole cycle has then passed with
    nothing new. It also checks that nothing is missing (the identity and language tweets, the
    entity of every service, the two services of every relationship). Then the thing is confirmed.
@@ -135,7 +126,7 @@ and the scan can be cancelled to go back to it.
 
 ## The API call
 
-To run a service the IDE opens a TCP connection to the thing (port 6668) and sends:
+To run a service the IDE opens a TCP connection to the thing (port 6668) and sends a request, as the following example:
 
 ```json
 { "Tweet Type": "Service call", "Thing ID": "RPi_LOTT", "Space ID": "Smart-trix",
@@ -157,7 +148,7 @@ The app then runs in its own thread, block by block from Start:
 |---|---|---|
 | Service | an Atlas call to the thing (TCP 6668) | `next`, only if the call succeeds |
 | Condition | calls the services in the expression, e.g. `Read_Temp() > 28`, and compares the results | `true` or `false` |
-| Wait | waits the given seconds | Then `next` |
+| Wait | waits the given seconds | then `next` |
 
 A block with no link to follow ends the app as **completed**; a failed call ends it as **failed**.
 **Stop** takes effect before the next block (a call in progress is finished first) and interrupts a
@@ -201,8 +192,8 @@ The example apps in `ide/examples/` (`ThermalControl.iot`, `FollowTheTorch.iot`,
 
 ## Libraries and tools
 
-The server uses only the Python standard library. The web interface uses these free libraries,
-copied in `ide/web/vendor/` so that the IDE works offline (licences in `ide/web/vendor/LICENSES.txt`):
+The web interface uses these free libraries,
+copied in `ide/web/vendor/` so that the IDE works offline:
 
 | Library | Version | Used for |
 |---|---|---|
@@ -213,7 +204,7 @@ copied in `ide/web/vendor/` so that the IDE works offline (licences in `ide/web/
 | [@panzoom/panzoom](https://github.com/timmywil/panzoom) | 4.5.1 | pan and zoom of the graph and of the editor |
 | [interact.js](https://interactjs.io) | 1.10.27 | dragging the blocks in the editor |
 
-## Distribution of Effort
+## Distribution of effort
 
 We developed the project as a team. All four of us worked together on the circuit, on the code of
 the IDE and on the integration with Atlas, and we tested the whole system on the real thing.

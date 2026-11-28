@@ -96,7 +96,9 @@ body > .topbar { display: flex; align-items: center; gap: 2rem; padding: .9rem v
 .brand-mark .sun { fill: var(--pico-primary-background); }
 .brand-mark .orbit { fill: none; stroke: var(--pico-muted-border-color); stroke-width: 2; stroke-dasharray: 4 3; }
 .brand-mark .sat { fill: var(--pico-muted-color); }
-.brand-mark .orbit-g { transform-origin: 16px 16px; }
+.brand-mark .sat { transform-origin: 16px 16px; transform-box: view-box; animation: orbit 12s linear infinite; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .brand-mark .sat { animation: none; } }
 
 .meta { display: flex; gap: 2.25rem; margin: 0; }
 .meta div { display: flex; flex-direction: column; gap: .1rem; }

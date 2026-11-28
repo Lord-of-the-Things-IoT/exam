@@ -285,7 +285,7 @@ button.danger-fill { --pico-background-color: var(--bad); --pico-border-color: v
 .editor[hidden] { display: none; }
 .ed-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: .75rem; padding: .6rem 1rem; border-bottom: 1px solid var(--pico-muted-border-color); }
 #ed-name { width: 15rem; font-weight: 650; }
-.ed-bar :is(button, input) { height: 2.2rem; padding-block: 0; }
+.ed-bar :is(button, input) { height: 2.2rem; padding-block: 0; margin: 0; }
 #ed-close, .ed-tools button { width: 2.2rem; padding-inline: 0; }
 .ed-file { font-size: .82rem; color: var(--pico-muted-color); display: flex; gap: .7rem; align-items: center; }
 .ed-file code { background: none; padding: 0; }

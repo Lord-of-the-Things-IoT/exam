@@ -5,7 +5,7 @@
 Group project of Programming the Internet of Things: an IDE that discovers the Atlas
 things of a smart space and lets developers build, save and run IoT apps.
 
-- **Video demo:** [YouTube](https://youtu.be/VIDEO_ID)
+- **Video demo:** [YouTube](https://youtu.be/psTZS9HtMNM)
 - **Code:** [github.com/Lord-of-the-Things-IoT/exam](https://github.com/Lord-of-the-Things-IoT/exam)
 
 ## 1. Start Atlas on the Raspberry Pi
@@ -41,7 +41,7 @@ opens by itself. **Scan again** repeats it; listening happens only during a scan
 ## Project structure
 
 ```
-README.md                    this file
+README.md                    this file (also exported as report.pdf)
 iotddl/
   Atlas_IoTDDL.xml           IoT-DDL of the thing RPi_LOTT (SunSat), made with the Atlas Builder
 ide/

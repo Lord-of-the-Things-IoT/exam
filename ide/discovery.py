@@ -410,6 +410,48 @@ class Space:
                     dict(t["services"][service]))
 
 
+def local_ipv4():
+    """The IPv4 addresses of this machine (default route first), loopback excluded."""
+    found = []
+    try:  # the interface of the default route: a UDP connect sends no packet
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))   # TEST-NET-1, a documentation address: never reached
+            found.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            found.append(info[4][0])
+    except OSError:
+        pass
+    return [ip for ip in dict.fromkeys(found) if not ipaddress.ip_address(ip).is_loopback]
+
+
+def join_group(sock):
+    """Joins the Atlas multicast group on every local interface. Returns the interfaces joined.
+
+    Why not just join on 0.0.0.0: a multicast membership holds for ONE interface, and with
+    0.0.0.0 the OS picks it. Linux takes the interface of the default route (the WiFi the
+    things are on), but Windows may pick another adapter, e.g. a virtual one of VirtualBox,
+    a VPN or WSL, and then no tweet is ever received. Tested on Windows 11 with a VirtualBox
+    host-only adapter: 0 tweets joining on 0.0.0.0, even with the WiFi given the lowest
+    interface metric; all the tweets joining on the WiFi address. So the IDE joins on
+    0.0.0.0 (the old behaviour) and then on each local address too.
+    """
+    group = socket.inet_aton(atlas.MULTICAST_GROUP)
+    joined = []
+    for ip in ["0.0.0.0"] + local_ipv4():
+        try:
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP,
+                            struct.pack("4s4s", group, socket.inet_aton(ip)))
+            joined.append(ip)
+        except OSError:  # e.g. that interface is already joined through 0.0.0.0
+            pass
+    if not joined:
+        raise OSError("cannot join the multicast group on any interface")
+    return joined
+
+
 def listen(space):
     """Joins the Atlas multicast group and feeds every tweet to `space` while its scan runs."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
@@ -418,8 +460,8 @@ def listen(space):
         if hasattr(socket, "SO_REUSEPORT"):
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
         sock.bind(("", atlas.MULTICAST_PORT))
-        mreq = struct.pack("4s4s", socket.inet_aton(atlas.MULTICAST_GROUP), socket.inet_aton("0.0.0.0"))
-        sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+        joined = [ip for ip in join_group(sock) if ip != "0.0.0.0"]
+        space.log("info", "Joined the group on " + (", ".join(joined) or "the default interface"))
         sock.settimeout(1.0)
         while space.keep_listening():
             try:

@@ -108,10 +108,7 @@ The scan (`discovery.py`) joins the multicast group `232.1.1.1:1235` and turns e
 IDE's knowledge of the space: things, entities, services and relationships.
 
 1. **Listen.** A new thing appears with its first tweet; each tweet updates what the IDE knows of it.
-2. **Confirm.** A thing repeats the same list of tweets forever. After the last *new* tweet of a thing, the IDE
-   waits until one of the tweets comes round a second time: a whole cycle has then passed with
-   nothing new. It also checks that nothing is missing (the identity and language tweets, the
-   entity of every service, the two services of every relationship). Then the thing is confirmed.
+2. **Confirm.** A thing repeats the same list of tweets forever. The IDE remembers the last new tweet of each thing and waits until that tweet comes round again: a whole cycle has then passed with nothing new. In practice the IDE hears two cycles: the first collects the tweets, the second confirms them. If a tweet was lost in the first cycle, it arrives later as new and the check starts again from it.
 3. **Stop.** When every thing is confirmed the socket is closed and the IDE opens. After the
    timeout (300 s by default) the scan stops anyway, with a warning.
 
